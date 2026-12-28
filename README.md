@@ -43,7 +43,9 @@ python -B tests/ui/popup.py
 python -B tests/ui/welcome.py
 python -B tests/ui/settings.py
 python -B tests/ui/metadata.py
-node --test tests/rate-limiter.cjs
+python -B tests/ui/gamepad.py
+python -B tests/ui/resize.py
+node --test tests/rate-limiter.cjs tests/catalog-art.cjs
 powershell.exe -STA -NoProfile -NonInteractive -File tests/windows_library.ps1
 ```
 
@@ -51,7 +53,10 @@ O teste com MPV e o Python da distribuição requer a porta local 11470 livre. O
 
 ```powershell
 python -B tests/windows_playback.py "$HOME\Downloads\Stremio Kai Cinema"
+python -B tests/windows_playback.py "$HOME\Downloads\Stremio Kai Cinema" --private-peer
 ```
+
+O primeiro comando simula o servidor HTTP e verifica a troca de episódio e de rastreadores. O segundo usa o motor BitTorrent do pacote 4.8.0 e um único par em `127.0.0.1`. Ele confere o hash de `server.js`, carrega os módulos de torrent em memória e desativa a descoberta de pares. Os dois testes usam perfis temporários. A integração visual com o WebView e a reprodução a partir de um complemento externo ficam fora desses testes.
 
 ## Créditos e licença
 

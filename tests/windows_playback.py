@@ -1,15 +1,17 @@
 """Windows-only offline playback test using a disposable Kai profile and local HTTP fixture.
 
-Pass the folder of an extracted Kai distribution as the only argument. No live
-torrent engine or account is used. The test needs local port 11470 to be free.
+Pass an extracted Kai folder. Add --private-peer to exercise Kai 4.8.0's actual
+torrent engine with a synthetic video and one loopback peer. No account or public
+peer is used. The test needs local port 11470 to be free.
 """
+import argparse
 import hashlib
 import json
 import os
 import shutil
 import socket
 import subprocess
-import sys
+from contextlib import contextmanager
 import tempfile
 import threading
 import time
@@ -64,6 +66,56 @@ class Engine(BaseHTTPRequestHandler):
             pass  # A paused download and MPV's range seeks close the connection.
 
 
+@contextmanager
+def local_engine(kai, folder, private_peer):
+    if not private_peer:
+        with TestServer(("127.0.0.1", 11470), Engine) as engine:
+            threading.Thread(target=engine.serve_forever, daemon=True).start()
+            try:
+                yield engine
+            finally:
+                engine.shutdown()
+        return
+    engine = PrivateTorrent(kai, folder)
+    try:
+        yield engine
+    finally:
+        engine.shutdown()
+
+
+class PrivateTorrent:
+    def __init__(self, kai, folder):
+        self.kai = kai
+        self.folder = folder
+        self.server = None
+
+    def start(self):
+        keys = ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TMP", "TEMP")
+        env = {**os.environ, **dict.fromkeys(keys, str(self.folder))}
+        self.server = subprocess.Popen([self.kai / "stremio-runtime.exe",
+                                        Path(__file__).resolve().with_name("private-peer.cjs")],
+                                       cwd=self.folder, env=env)
+        ready = self.folder / "ready"
+        for _ in range(120):
+            if self.server.poll() is not None:
+                raise RuntimeError("Private peer failed to start")
+            if ready.exists() and ready.stat().st_size:
+                return ready.read_text()
+            time.sleep(.1)
+        raise TimeoutError("Private peer did not respond")
+
+    def verify(self, offset):
+        stats = json.loads((self.folder / "stats.json").read_text())
+        assert stats["sent"] >= len(self.data), stats
+        assert stats["requests"] == [["", 200], [f"bytes={offset}-", 206]], stats
+        print("Private peer", stats)
+
+    def shutdown(self):
+        if self.server and self.server.poll() is None:
+            self.server.terminate()
+            self.server.wait(timeout=8)
+
+
 def playback(kai, folder, engine):
     mpv = kai / "portable_config/mpv/mpv.exe"
     clip = folder / "test.mkv"
@@ -72,6 +124,8 @@ def playback(kai, folder, engine):
                     str(clip)], check=True, timeout=40)
     engine.data = clip.read_bytes()
     engine.offsets = []
+    private = isinstance(engine, PrivateTorrent)
+    source = engine.start() if private else URL
     scripts = folder / "portable_config/scripts/predownload"
     shutil.copytree(SOURCE, scripts, ignore=shutil.ignore_patterns("__pycache__"))
     for pattern in ("python*.exe", "python*.dll", "python312.zip", "python312._pth", "*.pyd",
@@ -82,7 +136,7 @@ def playback(kai, folder, engine):
     options = ["--no-config", "--vo=null", "--ao=null", "--no-terminal"]
     env = {**os.environ, "USERPROFILE": str(folder), "TEMP": str(folder), "TMP": str(folder)}
     process = subprocess.Popen([str(mpv), *options, "--idle=yes", "--pause", f"--script={scripts}",
-                                f"--input-ipc-server={pipe}", URL], env=env)
+                                f"--input-ipc-server={pipe}", source], env=env)
     watchdog = threading.Timer(65, process.kill)
     watchdog.start()
     try:
@@ -131,11 +185,12 @@ def playback(kai, folder, engine):
                 raise RuntimeError("MPV failed to load synthetic stream")
             toggle()
             wait_for(lambda s: str(s).isdigit() and int(s) > 0)
-            command("loadfile", URL[:-1] + "1", "replace")
-            wait_for(lambda s: s == "busy")
-            toggle()  # A different video must not interrupt the original job.
-            command("loadfile", URL + "?tr=changed&tr=second", "replace")
-            wait_for(lambda s: str(s).isdigit())
+            if not private:
+                command("loadfile", URL[:-1] + "1", "replace")
+                wait_for(lambda s: s == "busy")
+                toggle()  # A different video must not interrupt the original job.
+                command("loadfile", URL + "?tr=changed&tr=second", "replace")
+                wait_for(lambda s: str(s).isdigit())
             toggle()
             wait_for(lambda s: s == "paused")
             videos = folder / "Videos/Stremio Kai"
@@ -146,18 +201,22 @@ def playback(kai, folder, engine):
             wait_for(lambda s: s == "saved")
             saved, = videos.glob("*.mkv")
             assert saved.read_bytes() == engine.data and not partial.exists()
-            assert engine.offsets == [0, offset], engine.offsets
+            if private:
+                engine.verify(offset)
+            else:
+                assert engine.offsets == [0, offset], engine.offsets
             assert "paused" in events and "saved" in events, events
-            command("loadfile", URL[:-1] + "1", "replace")
+            command("loadfile", str(clip), "replace")
             wait_for(lambda s: s == "idle")
-            command("loadfile", URL, "replace")
+            command("loadfile", source, "replace")
             wait_for(lambda s: s == "saved")
             saved = saved.rename(folder / "moved.mkv")
-            command("loadfile", URL + "?tr=new", "replace")
+            reopened = source if private else source + "?tr=new"
+            command("loadfile", reopened, "replace")
             wait_for(lambda s: s == "idle")
             # Wait for file-loaded, since end-file also publishes idle.
             for _ in range(100):
-                if command("get_property", "path") == URL + "?tr=new" and command("get_property", "duration"):
+                if command("get_property", "path") == reopened and command("get_property", "duration"):
                     break
                 time.sleep(.1)
             else:
@@ -166,7 +225,7 @@ def playback(kai, folder, engine):
             command("loadfile", str(saved), "replace")
             wait_for(lambda s: s == "idle")
             print(json.dumps(dict(bytes=len(engine.data), sha256=hashlib.sha256(engine.data).hexdigest(),
-                                  offsets=engine.offsets, states=events)))
+                                  resumed_at=offset, states=events)))
     finally:
         watchdog.cancel()
         if process.poll() is None:
@@ -174,13 +233,14 @@ def playback(kai, folder, engine):
         process.wait(timeout=5)
     engine.shutdown()
     subprocess.run([str(mpv), *options, "--frames=3", "--", str(saved)], env=env, check=True, timeout=10)
-    print("PASS: MPV decoded the saved video with the HTTP fixture stopped.")
+    print("PASS: MPV decoded the saved video with the local server stopped.")
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as tmp, TestServer(("127.0.0.1", 11470), Engine) as engine:
-        threading.Thread(target=engine.serve_forever, daemon=True).start()
-        try:
-            playback(Path(sys.argv[1]).resolve(), Path(tmp), engine)
-        finally:
-            engine.shutdown()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("kai", type=Path)
+    parser.add_argument("--private-peer", action="store_true")
+    args = parser.parse_args()
+    kai = args.kai.resolve()
+    with tempfile.TemporaryDirectory() as tmp, local_engine(kai, Path(tmp), args.private_peer) as engine:
+        playback(kai, Path(tmp), engine)
