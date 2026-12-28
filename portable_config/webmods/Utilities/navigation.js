@@ -959,8 +959,10 @@
      */
     initGamepad() {
       let isPolling = false;
-      let lastButtonPress = 0;
-      const COOLDOWN = 140; // milliseconds to prevent hyper-scrolling when holding Axis down
+      let pendingFrame = null;
+      let heldAction = null;
+      let nextMove = 0;
+      const MOVE_REPEAT_MS = 180;
 
       // Static page list — declared once here, not inside the rAF loop
       const PAGES = [
@@ -974,11 +976,11 @@
 
       const pollGamepad = () => {
         if (!isPolling) return;
+        pendingFrame = requestAnimationFrame(pollGamepad);
 
         // Stop polling the gamepad if Stremio is in the background.
         // This prevents controller inputs in other games from navigating Stremio!
         if (!window.isAppFocused && !document.hasFocus()) {
-          requestAnimationFrame(pollGamepad);
           return;
         }
 
@@ -1025,16 +1027,7 @@
           }
         }
 
-        if (!gp) {
-          requestAnimationFrame(pollGamepad);
-          return;
-        }
-
-        const now = Date.now();
-        if (now - lastButtonPress < COOLDOWN) {
-          requestAnimationFrame(pollGamepad);
-          return;
-        }
+        if (!gp) return;
 
         let keyToDispatch = null;
         let actionToDispatch = null;
@@ -1092,11 +1085,19 @@
           keyToDispatch = "a";
         }
 
+        // Holding a direction scrolls. Holding a button must never submit a
+        // second action on the page that the first activation just opened.
+        if (isAxisMove) {
+          const now = performance.now();
+          if (now < nextMove) return;
+          nextMove = now + MOVE_REPEAT_MS;
+        } else {
+          nextMove = 0;
+          const action = actionToDispatch || keyToDispatch;
+          if (action && heldAction === action) return;
+          heldAction = action;
+        }
         if (keyToDispatch || actionToDispatch) {
-          lastButtonPress = now;
-          // Axis: lightly stricter cooldown (COOLDOWN + 40ms).
-          // `now + 40` shifts the baseline forward so the next eligible input fires at t+180ms vs t+140ms for buttons.
-          if (isAxisMove) lastButtonPress = now + 40;
 
           if (actionToDispatch === "SIMULATE_CLICK") {
             const activeEl = document.activeElement;
@@ -1236,13 +1237,12 @@
           }
         }
 
-        requestAnimationFrame(pollGamepad);
       };
 
       const startPolling = () => {
         if (!isPolling) {
           isPolling = true;
-          requestAnimationFrame(pollGamepad);
+          pendingFrame = requestAnimationFrame(pollGamepad);
         }
       };
 
@@ -1255,7 +1255,13 @@
         console.log(`[Kai Navigation] Gamepad disconnected: ${e.gamepad.id}`);
         const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
         const hasGamepad = Array.from(gamepads).some((pad) => pad !== null);
-        if (!hasGamepad) isPolling = false;
+        if (!hasGamepad) {
+          isPolling = false;
+          cancelAnimationFrame(pendingFrame);
+          pendingFrame = null;
+          heldAction = null;
+          nextMove = 0;
+        }
       });
 
       // Quick boot check in case the controller was plugged in before script execution
