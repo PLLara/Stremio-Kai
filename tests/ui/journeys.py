@@ -118,6 +118,25 @@ def exercise(browser, local, payload, case, save_failure):
                 errors.append(key+" failed to reach "+expect)
         if not page.locator('.nav-tab-button-tW6qT.selected').first.is_visible():
             errors.append("selected tab missing")
+        # Keep the shell busy during a return trip. The hero must not depend
+        # on 32 ms of inactivity elsewhere in the document to mount.
+        page.evaluate("location.hash = '#/calendar'")
+        page.locator(".hero-container").wait_for(state="detached")
+        page.wait_for_function("document.querySelectorAll('.route-container').length >= 2")
+        page.evaluate("""() => {
+            const status = document.createElement("span");
+            status.hidden = true;
+            document.body.appendChild(status);
+            window.churn = setInterval(() => status.textContent = Date.now(), 16);
+            location.hash = "#/";
+        }""")
+        page.wait_for_function("document.querySelectorAll('.route-container').length === 1")
+        page.wait_for_timeout(1250)
+        if page.locator(".hero-overlay-button-watch:visible").count() != 1:
+            errors.append("hero missing or repeated on return from calendar")
+        if page.locator("#kai-offline:visible").count() != 1:
+            errors.append("offline control missing or repeated on return from calendar")
+        page.evaluate("clearInterval(churn)")
     except Error as e:
         errors.append(str(e)[:240])
     finally:

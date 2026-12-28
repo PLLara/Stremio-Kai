@@ -31,7 +31,7 @@ def scenario(page, scripts, shell, case):
             route.abort("blockedbyclient")
 
     page.route("**/*", intercept)
-    if case == "hover":
+    if case in ("hover", "calendar"):
         page.clock.install()
     page.goto("https://kai.invalid/#/")
     page.add_style_tag(content=shell)
@@ -109,6 +109,25 @@ def scenario(page, scripts, shell, case):
 
     assert page.evaluate("calls") == ["anime" if case.startswith("anime") else "movies"]
     assert page.locator(".hero-banner-loader").is_visible()
+    if case == "calendar":
+        page.evaluate("finishCatalog(fixtureTitles)")
+        page.wait_for_function("HeroPlugin.State.initializationComplete")
+        page.evaluate("location.hash = '#/calendar'")
+        page.locator(WATCH).wait_for(state="detached")
+        # A busy shell can keep changing the DOM while cards are loading.
+        # Simulate one change per frame for longer than the route probe.
+        page.evaluate("""() => {
+            const progress = document.createElement('span');
+            progress.hidden = true;
+            document.body.append(progress);
+            window.loading = setInterval(() => progress.textContent = Date.now(), 16);
+            location.hash = '#/';
+        }""")
+        page.clock.run_for(1300)
+        assert page.locator(WATCH).is_visible(), "hero starved by continuing board updates"
+        page.evaluate("clearInterval(loading)")
+        assert page.locator(WATCH).count() == 1 and page.evaluate("calls") == ["movies"]
+        return
     if case == "revisit":
         page.evaluate("location.hash = '#/search'")
         page.locator(WATCH).wait_for(state="detached")
@@ -224,7 +243,7 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge", headless=True, args=["--disable-gpu"])
         for case in ("geometry", "idle", "manual", "focus", "hover", "pause", "reduced",
-                     "anime-failure", "anime-hover", "revisit"):
+                     "anime-failure", "anime-hover", "revisit", "calendar"):
             ctx = browser.new_context(offline=True, service_workers="block", locale="pt-BR",
                                       reduced_motion="reduce" if case in ("geometry", "reduced") else "no-preference")
             page = ctx.new_page()

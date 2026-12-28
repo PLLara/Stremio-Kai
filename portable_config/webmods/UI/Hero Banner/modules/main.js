@@ -26,24 +26,6 @@ window.HeroPlugin.Main = {
     // UTILITIES
     // ==========================================
 
-    /**
-     * Debounces function execution to prevent excessive calls.
-     * @param {Function} func - Function to debounce
-     * @param {number} wait - Delay in milliseconds
-     * @returns {Function} Debounced function
-     */
-    function debounce(func, wait) {
-      let timeout;
-      return function (...args) {
-        const later = () => {
-          clearTimeout(timeout);
-          func(...args);
-        };
-        clearTimeout(timeout);
-        timeout = setTimeout(later, wait);
-      };
-    }
-
     // A cold start can show the built-in titles while the requested catalog loads.
     // A cached visit must not fetch a second collection the viewer has not opened.
     function cachedCatalog(catalog) {
@@ -345,16 +327,20 @@ window.HeroPlugin.Main = {
       UI.addHeroDiv();
     }
 
-    // Single debounced handler for all state changes
-    const debouncedNavigation = debounce(handleNavigation, 32);
-
-    function setupHeroObserver() {
-      UI.setupHeroObserver(() => {
-        debouncedNavigation();
+    // A busy board can mutate every frame. Coalesce notifications without
+    // postponing the already scheduled mount when another card arrives.
+    let navigationFrame = null;
+    function scheduleNavigation() {
+      if (navigationFrame !== null) return;
+      navigationFrame = requestAnimationFrame(() => {
+        navigationFrame = null;
+        handleNavigation();
       });
     }
 
     function cleanupOnUnload() {
+      if (navigationFrame !== null) cancelAnimationFrame(navigationFrame);
+      navigationFrame = null;
       console.log("[Hero Plugin] Cleanup...");
       stopAutoRotate();
       if (HeroState.backgroundRefreshInterval) {
@@ -376,9 +362,9 @@ window.HeroPlugin.Main = {
     window.addEventListener("hero-banner-created", startAutoRotate);
 
     // Navigation Events
-    window.addEventListener("hashchange", debouncedNavigation);
-    window.addEventListener("popstate", debouncedNavigation);
-    window.addEventListener("focus", debouncedNavigation);
+    window.addEventListener("hashchange", scheduleNavigation);
+    window.addEventListener("popstate", scheduleNavigation);
+    window.addEventListener("focus", scheduleNavigation);
 
     // Visibility API
     document.addEventListener("visibilitychange", () => {
@@ -386,7 +372,7 @@ window.HeroPlugin.Main = {
         stopAutoRotate();
       } else {
         startAutoRotate();
-        debouncedNavigation();
+        scheduleNavigation();
       }
     });
 
@@ -395,7 +381,7 @@ window.HeroPlugin.Main = {
 
     // Execute Init
     UI.disconnectHeroObserver();
-    setupHeroObserver();
+    UI.setupHeroObserver(scheduleNavigation);
 
     // Initial check
     handleNavigation();
