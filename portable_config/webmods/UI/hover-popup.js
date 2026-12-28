@@ -23,14 +23,14 @@ class PopupTemplates {
   static createTitleSection(metadata) {
     const yearStatus =
       metadata.year && metadata.year.length < 6 && metadata.status === "Ongoing"
-        ? `${metadata.year}${metadata.status}`
+        ? `${metadata.year} · Em exibição`
         : metadata.year || "";
 
     // Calculate max characters based on Oscar presence
     // Base limit: 43 chars. Oscar penalty: ~4 chars.
     const maxChars = metadata.awards ? 39 : 43;
     const titleParts = this.splitTitle(
-      metadata.title || "Unknown Title",
+      metadata.title || "Título indisponível",
       maxChars,
     );
     const titleClass = metadata.awards
@@ -41,11 +41,11 @@ class PopupTemplates {
     let lengthInfo = "";
     if (metadata.seasons && metadata.seasons > 0) {
       // Series: build "X Season(s) • Y Episode(s) • runtime"
-      lengthInfo += `${metadata.seasons} Season${
+      lengthInfo += `${metadata.seasons} temporada${
         metadata.seasons > 1 ? "s" : ""
       }`;
       if (metadata.episodes && metadata.episodes > 0) {
-        lengthInfo += ` • ${metadata.episodes} Episode${
+        lengthInfo += ` • ${metadata.episodes} episódio${
           metadata.episodes > 1 ? "s" : ""
         }`;
       }
@@ -98,7 +98,7 @@ class PopupTemplates {
                             ${
                               titleParts.length > 1
                                 ? `<span class="metadata-popup-title-primary">${titleParts[0]}</span><br><span class="metadata-popup-title-secondary">${titleParts[1]}</span>`
-                                : metadata.title || "Unknown Title"
+                                : metadata.title || "Título indisponível"
                             }
                         </div>
                     </div>
@@ -373,7 +373,7 @@ class PopupTemplates {
     ].slice(0, maxCount);
 
     const sectionTitle =
-      role === "director" ? `Director${people.length > 1 ? "s" : ""}` : "Cast";
+      role === "director" ? "Direção" : "Elenco";
     const sectionClass =
       role === "director" ? "metadata-popup-directors" : "metadata-popup-cast";
 
@@ -393,7 +393,7 @@ class PopupTemplates {
 
   static createNoDataState(title) {
     // Minimal metadata object for title generation
-    const metadata = { title: title || "Unknown Title" };
+    const metadata = { title: title || "Título indisponível" };
 
     return `
             ${this.createTitleSection(metadata)}
@@ -403,7 +403,7 @@ class PopupTemplates {
                         <path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9 5.25h.008v.008H12v-.008z" />
                     </svg>
                 </div>
-                <div class="metadata-popup-no-data-text">No details available</div>
+                <div class="metadata-popup-no-data-text">Detalhes indisponíveis</div>
             </div>
         `;
   }
@@ -502,7 +502,7 @@ class PopupUtils {
     const content = document.createElement("div");
     content.className = POPUP_CONFIG.popupContentClass;
     content.innerHTML =
-      '<div class="metadata-popup-loading">Loading metadata...</div>'; // Placeholder content with loading animation
+      '<div class="metadata-popup-loading">Carregando detalhes…</div>'; // Placeholder content with loading animation
 
     popup.appendChild(content);
     return popup;
@@ -1145,7 +1145,7 @@ class MetadataHoverPopupService {
     try {
       const mediaInfo = catalogItem && this.domProcessor.extractMediaInfo("", catalogItem);
       if (!mediaInfo) {
-        this.updatePopupContent(request, PopupTemplates.createNoDataState("Unknown Title"));
+        this.updatePopupContent(request, PopupTemplates.createNoDataState("Título indisponível"));
         return;
       }
 
@@ -1178,7 +1178,7 @@ class MetadataHoverPopupService {
     } catch (error) {
       if (!this.isCurrent(request)) return;
       PopupUtils.log("error", "Failed to load metadata for popup:", error);
-      this.updatePopupContent(request, PopupTemplates.createNoDataState("Unknown Title"));
+      this.updatePopupContent(request, PopupTemplates.createNoDataState("Título indisponível"));
     }
   }
 
@@ -1197,7 +1197,7 @@ class MetadataHoverPopupService {
 
   // Generate basic HTML content for immediate display (Skeleton UI)
   generateBasicPopupContent(mediaInfo) {
-    const title = mediaInfo.title || "Unknown Title";
+    const title = mediaInfo.title || "Título indisponível";
 
     return `
             <div class="metadata-popup-title">

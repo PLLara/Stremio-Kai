@@ -148,6 +148,57 @@
   }
 }
 
+/* The server warning can be present for the entire browsing session. */
+.board-container-DTN_b .board-warning-container-a4m04.warning-container-_GJlx {
+  left: var(--kai-gutter);
+  right: var(--kai-gutter);
+  bottom: 12px;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--kai-surface);
+  border: 1px solid #ffffff32;
+  border-inline-start: 3px solid var(--kai-accent);
+  border-radius: 12px;
+  box-shadow: 0 6px 24px #0008;
+}
+
+.board-container-DTN_b .warning-container-_GJlx .warning-statement-MQjVq {
+  color: var(--kai-text);
+  font-size: max(15px, 1rem);
+  white-space: normal;
+  line-height: 1.4;
+}
+
+.board-container-DTN_b .warning-container-_GJlx .actions-IOe34 {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.board-container-DTN_b .warning-container-_GJlx .actions-IOe34 .action-t06kj {
+  padding: 9px 12px;
+  background: #ffffff12;
+  margin: 0;
+  border-radius: 7px;
+}
+
+.board-container-DTN_b .warning-container-_GJlx .action-t06kj .label-PkwRv {
+  color: var(--kai-text);
+  font-size: max(14px, .95rem);
+}
+
+.board-container-DTN_b .warning-container-_GJlx .action-t06kj:first-child .label-PkwRv {
+  color: var(--kai-accent);
+}
+
+@media (max-width: 900px) {
+  .board-container-DTN_b .board-warning-container-a4m04.warning-container-_GJlx {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
 .board-content-nPWv1 .continue-watching-row-ZiNSa .meta-item-container-Tj0Ib .poster-container-qkw48 {
   padding-top: 52%;
 }

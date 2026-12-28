@@ -97,11 +97,6 @@ html body { background: var(--kai-bg); }
   content: var(--kai-mark);
 }
 
-.logo-container-jteMT.update-available::after {
-  text-decoration: underline var(--kai-accent) 2px;
-  text-underline-offset: 5px;
-}
-
 .main-nav-bars-container-wNjS5 > .vertical-nav-bar-qGRze {
   position: static;
   grid-area: 1 / 3;

@@ -1,6 +1,6 @@
 // Stremio Kai Navigation Enhancer
 // Handles global navigation shortcuts and overrides
-// - Logo Click: Go to Board (or Releases if update available)
+// - Logo Click: Go to Board
 // - Back Button: Go to Board (from Detail pages)
 
 (function () {
@@ -9,10 +9,6 @@
   if (window.KaiNavigation?.initialized) return;
   window.KaiNavigation = window.KaiNavigation || {};
   window.KaiNavigation.initialized = true;
-
-  const CONFIG = {
-    RELEASES_URL: "https://allecsc.github.io/Stremio-Kai/changelog.html",
-  };
 
   const NavigationManager = {
     init() {
@@ -66,22 +62,12 @@
 
         e.preventDefault();
 
-        // 1. Check if update is available (flagged by update-notification.js via class)
-        // Checks specifically specifically for the pulsing class or a data attribute if we add one later
-        const isUpdateAvailable = logo.classList.contains("update-available");
-
-        // 2. Determine if we are on the main page
-        const isMainPage =
-          window.location.hash === "#/" || window.location.hash === "";
-
-        if (isUpdateAvailable && isMainPage) {
-          window.open(CONFIG.RELEASES_URL, "_blank");
+        if (["#/", ""].includes(location.hash)) {
+          document.querySelector(".board-content-nPWv1")?.scrollTo({top: 0});
         } else {
-          window.location.href = "#/";
+          location.hash = "#/";
         }
       });
-
-      // Tooltip handling removed - handled by update-notification.js (title update) and CSS (cursor).
     },
 
     /**

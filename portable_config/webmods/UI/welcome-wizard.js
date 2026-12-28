@@ -61,27 +61,27 @@
       state.dom.overlay.innerHTML = `
             <div class="kai-wizard-card" style="max-width: 500px;">
                 <div class="kai-wizard-header">
-                     <div class="kai-wizard-title" id="kz-title" style="margin-top: 1rem;">Like what Kai adds to Stremio?</div>
+                     <div class="kai-wizard-title" id="kz-title" style="margin-top: 1rem;">Gostando do Kai?</div>
                 </div>
 
                 <div class="kai-wizard-content" style="min-height: auto; padding-bottom: 0;">
                     <div style="text-align: center; padding: 0 1rem; overflow: visible;">
                         <p style="color: var(--kai-wiz-text); font-size: 1.05rem; font-weight: 500; margin: 1rem 0 2rem; line-height: 1.5; text-wrap: balance;">
-                          This project is independently developed and maintained.<br><br>
-                          If it's been useful to you, a small donation supports continued development.
+                          O projeto original é mantido de forma independente.<br><br>
+                          Uma contribuição ajuda a manter o desenvolvimento.
                         </p>
                         
                         <button id="kz-donate-now" class="kai-wizard-btn" 
-                            style="width: 100%; margin: 1.5rem 0 1rem; background: linear-gradient(45deg, #7b5bf5, #9b5bf5); font-weight: 700; transform: scale(1.02);">
-                            Support Stremio Kai
+                            style="width: 100%; margin: 1.5rem 0 1rem; background: var(--kai-accent); font-weight: 700; transform: scale(1.02);">
+                            Apoiar o projeto original
                         </button>
 
                         <div style="display: flex; justify-content: space-between; margin-top: 0.5rem; margin-bottom: 1.5rem;">
                              <button id="kz-snooze" style="background: none; border: none; color: rgba(255,255,255,0.7); cursor: pointer; font-size: 0.9rem; font-weight: 500;">
-                                Remind me later
+                                Lembrar depois
                              </button>
                              <button id="kz-dismiss" style="background: none; border: none; color: rgba(255,255,255,0.6); cursor: pointer; font-size: 0.9rem;">
-                                No thanks
+                                Agora não
                              </button>
                         </div>
                     </div>
@@ -164,6 +164,13 @@
                             <p style="text-align:center; color:var(--kai-wiz-text); line-height:1.55; max-width:38ch; margin:1.5rem auto">
                                 Escolha um filme para assistir agora ou use <strong>Baixar</strong> no player de torrents para ver depois.
                             </p>
+                            <div class="kai-wizard-option">
+                                <div class="kai-wizard-opt-info">
+                                    <div class="kai-wizard-opt-title">Stremio em português do Brasil</div>
+                                    <div class="kai-wizard-opt-desc">Deixe desligado para manter o idioma atual.</div>
+                                </div>
+                                <button type="button" id="kz-locale" role="switch" class="kai-wizard-toggle" aria-checked="false"></button>
+                            </div>
                         </div>
 
                         <!-- Step 2: UI & Theme -->
@@ -369,6 +376,12 @@
         .forEach((toggle) => {
           const keyName = toggle.dataset.key;
 
+          if (toggle.id === "kz-locale") {
+            toggle.onclick = () => {
+              toggle.setAttribute("aria-checked", String(toggle.classList.toggle("active")));
+            };
+            return;
+          }
           // Special handling for Hero Banner
           if (keyName === "herobanner") {
             const mIdx = localStorage.getItem("hero-movie-source-index");
@@ -637,7 +650,40 @@
       }
     },
 
-    finish(destination = CONFIG.LOGIN_URL) {
+    async finish(destination = CONFIG.LOGIN_URL) {
+      const { overlay } = state.dom;
+      if (!overlay || overlay.ariaBusy === "true") return;
+      const locale = overlay.querySelector("#kz-locale");
+      if (locale.getAttribute("aria-checked") === "true") {
+        overlay.ariaBusy = "true";
+        let timer;
+        try {
+          // Use the same update as Stremio's language picker, only on explicit opt-in.
+          const transport = window.services?.core?.transport;
+          const ctx = await Promise.race([
+            transport?.getState("ctx"),
+            new Promise(resolve => { timer = setTimeout(resolve, 2500); }),
+          ]);
+          const settings = ctx?.profile?.settings;
+          if (!settings?.interfaceLanguage) throw new Error("Stremio still loading");
+          if (settings.interfaceLanguage !== "pt-BR") {
+            await transport.dispatch({
+              action: "Ctx",
+              args: { action: "UpdateSettings", args: { ...settings, interfaceLanguage: "pt-BR" } },
+            });
+          }
+        } catch {
+          state.currentStep = 0;
+          this.updateStep();
+          state.dom.subtitle.textContent =
+            "O idioma não mudou. Tente de novo ou desative a opção para continuar.";
+          locale.focus();
+          return;
+        } finally {
+          clearTimeout(timer);
+          overlay.ariaBusy = "false";
+        }
+      }
       window.location.hash = destination;
 
       // Finalize: Clear Caches and Reload if needed
