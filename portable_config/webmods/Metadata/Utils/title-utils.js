@@ -291,6 +291,9 @@ class RuntimeUtils {
 
 // Image Utilities - static class for image validation
 class ImageUtils {
+  static pending = new Map();
+  static validated = new Map();
+
   /**
    * Tests if an image URL loads successfully
    * Uses the "invisible image" trick with a timeout
@@ -301,9 +304,27 @@ class ImageUtils {
    */
   static validateUrl(url, timeoutMs = 3000) {
     if (!url) return Promise.resolve(false);
+    // The same backdrop can be checked before enrichment, by the metadata
+    // fetcher, and again when choosing a slide. Never retain the image itself.
+    if (this.validated.get(url) > performance.now()) return Promise.resolve(true);
+    const key = timeoutMs + ":" + url;
+    if (this.pending.has(key)) return this.pending.get(key);
+    const pending = this.probe(url, timeoutMs).then(valid => {
+      if (valid) {
+        this.validated.delete(url);
+        if (this.validated.size >= 128) this.validated.delete(this.validated.keys().next().value);
+        this.validated.set(url, performance.now() + 300000);
+      }
+      return valid;
+    }).finally(() => this.pending.delete(key));
+    this.pending.set(key, pending);
+    return pending;
+  }
 
+  static probe(url, timeoutMs) {
     return new Promise((resolve) => {
       const img = new Image();
+      img.fetchPriority = "low";
 
       // Safety timeout
       const timer = setTimeout(() => {

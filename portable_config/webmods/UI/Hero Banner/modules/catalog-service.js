@@ -273,14 +273,17 @@ class CatalogEnrichmentService {
       const validSeries = [];
 
       const fillBucket = async (candidates, targetBucket, limit) => {
-        if (limit === 0) return;
-        for (const item of candidates) {
-          if (targetBucket.length >= limit) break; // Filled!
-
-          const imdbId = item.imdb_id || item.id;
-          if (await this.preValidateBackground(imdbId)) {
-            targetBucket.push(item);
-          }
+        // At most four simultaneous probes across both catalogs. Never request
+        // more images than there are remaining slots. Preserve source order.
+        const batchSize = movieLimit && seriesLimit ? 2 : 4;
+        let offset = 0;
+        while (offset < candidates.length && targetBucket.length < limit) {
+          const count = Math.min(batchSize, limit - targetBucket.length);
+          const batch = candidates.slice(offset, offset + count);
+          const valid = await Promise.all(batch.map(item =>
+            this.preValidateBackground(item.imdb_id || item.id)));
+          targetBucket.push(...batch.filter((_, index) => valid[index]));
+          offset += batch.length;
         }
       };
 
