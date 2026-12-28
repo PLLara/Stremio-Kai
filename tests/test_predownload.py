@@ -83,7 +83,9 @@ class PredownloadTests(unittest.TestCase):
         video, = self.folder.iterdir()
         self.assertEqual(video.suffix, ".mkv")
         self.assertEqual(video.read_bytes(), DATA)
-        self.assertIn("já está", self.save(url))
+        message, target, size = self.save(url)
+        self.assertIn("já está", message)
+        self.assertEqual(target.stat().st_size, size)
         video.write_bytes(b"other")
         with self.assertRaises(download.DownloadError):
             self.save(url)

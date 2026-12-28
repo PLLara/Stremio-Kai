@@ -38,7 +38,7 @@ class Engine(BaseHTTPRequestHandler):
         if self.path == PREFIX + "/stats.json":
             body = json.dumps({"files": [{"name": "Cena de ação.mkv", "length": len(self.server.data)}]}).encode()
             self.send_response(200)
-        elif self.path == PREFIX + "/0":
+        elif self.path.split("?")[0] in (PREFIX + "/0", PREFIX + "/1"):
             data = self.server.data
             request_range = self.headers.get("Range")
             offset = int(request_range[6:].split("-")[0]) if request_range else 0
@@ -131,6 +131,11 @@ def playback(kai, folder, engine):
                 raise RuntimeError("MPV failed to load synthetic stream")
             toggle()
             wait_for(lambda s: str(s).isdigit() and int(s) > 0)
+            command("loadfile", URL[:-1] + "1", "replace")
+            wait_for(lambda s: s == "busy")
+            toggle()  # A different video must not interrupt the original job.
+            command("loadfile", URL + "?tr=changed&tr=second", "replace")
+            wait_for(lambda s: str(s).isdigit())
             toggle()
             wait_for(lambda s: s == "paused")
             videos = folder / "Videos/Stremio Kai"
@@ -143,6 +148,21 @@ def playback(kai, folder, engine):
             assert saved.read_bytes() == engine.data and not partial.exists()
             assert engine.offsets == [0, offset], engine.offsets
             assert "paused" in events and "saved" in events, events
+            command("loadfile", URL[:-1] + "1", "replace")
+            wait_for(lambda s: s == "idle")
+            command("loadfile", URL, "replace")
+            wait_for(lambda s: s == "saved")
+            saved = saved.rename(folder / "moved.mkv")
+            command("loadfile", URL + "?tr=new", "replace")
+            wait_for(lambda s: s == "idle")
+            # Wait for file-loaded, since end-file also publishes idle.
+            for _ in range(100):
+                if command("get_property", "path") == URL + "?tr=new" and command("get_property", "duration"):
+                    break
+                time.sleep(.1)
+            else:
+                raise RuntimeError("Stream did not reopen")
+            assert command("get_property", "user-data/kai-download") == "idle"
             command("loadfile", str(saved), "replace")
             wait_for(lambda s: s == "idle")
             print(json.dumps(dict(bytes=len(engine.data), sha256=hashlib.sha256(engine.data).hexdigest(),

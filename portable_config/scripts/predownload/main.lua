@@ -6,7 +6,25 @@ local worker = utils.join_path(dir, "download.py")
 local status = utils.join_path(os.getenv("TEMP") or dir, "kai-download-" .. utils.getpid() .. ".txt")
 local job
 local overlay = mp.create_osd_overlay("ass-events")
-local last_path, last_state
+local last_path, last_state, saved
+
+-- A reopened stream can carry a fresh list of trackers. Only the local
+-- torrent, index and file filters identify the requested download.
+local function current_source()
+    local url = mp.get_property("path", ""):match("^[^#]*")
+    local path = url:match("^[^?]*")
+    local host, hash, index = path:match("^(https?://[^/]+)/(%x+)/(%-?%d+)/?$")
+    if host ~= "http://127.0.0.1:11470" and host ~= "http://localhost:11470"
+        and host ~= "https://local.strem.io:12470" then return nil end
+    if #hash ~= 40 or (index:sub(1, 1) == "-" and index ~= "-1") then return nil end
+    local source = "http://127.0.0.1:11470/" .. hash:lower() .. "/" .. index
+    local filters = {}
+    for filter in url:gmatch("[?&](f=[^&#]*)") do
+        table.insert(filters, filter)
+    end
+    if #filters > 0 then source = source .. "?" .. table.concat(filters, "&") end
+    return source
+end
 
 -- Publish only the state and percentage. Paths and torrent URLs stay local.
 local function publish(value)
@@ -15,9 +33,15 @@ end
 
 local function refresh()
     if job then
-        publish(job.url == mp.get_property("path") and (job.progress or "starting") or "busy")
+        publish(job.url == current_source() and (job.progress or "starting") or "busy")
     else
-        publish(last_path == mp.get_property("path") and last_state or "idle")
+        if last_state == "saved" and last_path == current_source() then
+            local info = saved and utils.file_info(saved.target)
+            if not info or not info.is_file or info.size ~= saved.size then
+                last_state, saved = "idle", nil
+            end
+        end
+        publish(last_path == current_source() and last_state or "idle")
     end
 end
 
@@ -34,7 +58,7 @@ local function show_progress()
     local percent = math.min(99, math.floor(done * 100 / total))
     job.progress = tostring(percent)
     refresh()
-    if job.url ~= mp.get_property("path") then overlay:remove(); return end
+    if job.url ~= current_source() then overlay:remove(); return end
     overlay.res_y = 720
     overlay.data = string.format(
         "{\\an8\\fs21\\bord2\\shad0\\1c&HFFFFFF&\\3c&H181421&\\pos(%d,92)}" ..
@@ -49,7 +73,7 @@ timer:kill()
 
 local function toggle()
     if job then
-        if job.url ~= mp.get_property("path") then
+        if job.url ~= current_source() then
             mp.osd_message("Outro vídeo está sendo baixado. Volte a ele para pausar.", 4)
             return
         end
@@ -57,22 +81,13 @@ local function toggle()
         mp.abort_async_command(job.id)
         return
     end
-    local url = mp.get_property("path", "")
-    local host = url:match("^(https?://[^/]+)/%x+/%-?%d+")
-    if host ~= "http://127.0.0.1:11470" and host ~= "http://localhost:11470"
-        and host ~= "https://local.strem.io:12470" then
+    local source = current_source()
+    if not source then
         mp.osd_message("Abra um torrent no player para baixar.", 4)
         return
     end
-    -- Keep tracker URLs and tokens out of the process arguments.
-    local source = url:match("^[^?#]+")
-    local filters = {}
-    for filter in url:gmatch("[?&](f=[^&#]*)") do
-        table.insert(filters, filter)
-    end
-    if #filters > 0 then source = source .. "?" .. table.concat(filters, "&") end
     os.remove(status)
-    job = {url = url}
+    job = {url = source}
     refresh()
     mp.osd_message("Preparando download…", 1)
     timer:resume()
@@ -88,10 +103,11 @@ local function toggle()
         os.remove(status)
         local paused = job.paused
         job = nil
-        last_path = url
-        if ok and result.status == 0 and result.stdout ~= "" then
+        last_path = source
+        saved = ok and result.status == 0 and utils.parse_json(result.stdout)
+        if saved and saved.target and saved.message then
             last_state = "saved"
-            mp.osd_message(result.stdout, 6)
+            mp.osd_message(saved.message, 6)
         elseif paused then
             last_state = "paused"
             mp.osd_message("Download pausado. Use Baixar no mesmo vídeo para retomar.", 5)
@@ -118,6 +134,7 @@ mp.register_script_message("browse-downloads", function()
         playback_only = false,
     }, function(ok, result)
         browsing = false
+        refresh()
         if not ok or result.status ~= 0 then
             mp.osd_message("Não foi possível abrir os vídeos salvos. Verifique a pasta Vídeos e o MPV.", 6)
         end

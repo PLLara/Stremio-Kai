@@ -283,7 +283,8 @@
   background-color: rgb(255 255 255 / 15%);
 }
 
-.hero-container button:disabled {
+.hero-container button:disabled,
+.hero-container button[aria-disabled="true"] {
   cursor: progress;
   opacity: 0.65;
 }

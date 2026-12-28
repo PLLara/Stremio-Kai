@@ -78,7 +78,7 @@ def download(client, url, folder, progress):
     partial = target.with_suffix(target.suffix + ".part")
     if target.exists():
         if target.stat().st_size == total:
-            return "O vídeo já está em Vídeos / Stremio Kai."
+            return "O vídeo já está em Vídeos / Stremio Kai.", target, total
         raise DownloadError("Já existe um arquivo diferente com o mesmo nome.")
 
     with partial.open("ab") as output:
@@ -113,7 +113,7 @@ def download(client, url, folder, progress):
     if partial.stat().st_size != total:
         raise DownloadError("Download interrompido. Use Baixar para retomar.")
     partial.rename(target)
-    return "Pronto! Salvo em Vídeos / Stremio Kai."
+    return "Pronto! Salvo em Vídeos / Stremio Kai.", target, total
 
 
 def browse():
@@ -182,8 +182,8 @@ def main():
     client = http.client.HTTPConnection("127.0.0.1", 11470, timeout=120)
     try:
         url = sys.argv[2]
-        message = download(client, url, FOLDER, progress)
-        sys.stdout.buffer.write(message.encode("utf-8"))
+        message, target, size = download(client, url, FOLDER, progress)
+        print(json.dumps({"message": message, "target": str(target), "size": size}))
         return 0
     except DownloadError as error:
         message = str(error)

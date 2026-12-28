@@ -76,6 +76,15 @@ def scenario(page, scripts, shell, case):
     if case == "geometry":
         assert page.evaluate("calls") == []
         geometry(page)
+        page.set_viewport_size({"width": 390, "height": 844})
+        rail = page.locator(".continue-watching-row-ZiNSa .meta-items-container-qcuUA")
+        buttons = page.locator(".kai-rail-controls button")
+        for direction, x in ((1, "e.scrollWidth"), (0, "0")):
+            buttons.nth(direction).focus()
+            rail.evaluate(f"e => e.scrollLeft = {x}")
+            page.wait_for_function("i => document.activeElement === document.querySelectorAll("
+                                   "'.kai-rail-controls button')[i]", arg=1-direction)
+            assert buttons.nth(direction).is_disabled()
         for background in ("https://kai.invalid/broken", None):
             page.evaluate("""url => HeroPlugin.UI.updateHeroContent(
                 {...fixtureTitles[0], background:url}, false)""", background)
@@ -88,7 +97,15 @@ def scenario(page, scripts, shell, case):
 
     assert page.evaluate("calls") == ["anime" if case.startswith("anime") else "movies"]
     assert page.locator(".hero-banner-loader").is_visible()
-    if case == "manual":
+    if case == "revisit":
+        page.evaluate("location.hash = '#/search'")
+        page.locator(WATCH).wait_for(state="detached")
+        page.evaluate("location.hash = '#/'")
+        page.locator(WATCH).wait_for()
+        assert page.locator(".hero-banner-loader").is_visible()
+        assert page.locator("#heroCatalogToggle").is_disabled()
+        assert page.evaluate("calls") == ["movies"]
+    elif case == "manual":
         next_button(page).click()
         page.mouse.move(0, 0)
         page.evaluate("document.activeElement.blur()")
@@ -113,17 +130,23 @@ def scenario(page, scripts, shell, case):
         assert "Animes indisponíveis" in page.locator(".hero-banner-loader").inner_text()
         assert page.evaluate("calls") == ["anime"]
         toggle = page.locator("#heroCatalogToggle")
-        toggle.click()
-        page.evaluate("finishCatalog(fixtureTitles)")
+        toggle.focus()
+        for outcome in ("[]", "fixtureTitles"):
+            page.keyboard.press("Enter")
+            assert toggle.is_disabled() and toggle.evaluate("e => e === document.activeElement")
+            page.keyboard.press("Enter")
+            page.evaluate(f"finishCatalog({outcome})")
+            page.wait_for_function("!HeroPlugin.State.isSwitching")
+            assert toggle.is_enabled() and toggle.evaluate("e => e === document.activeElement")
         page.wait_for_function("HeroPlugin.State.currentCatalog === 'anime'")
         toggle.click()
         page.wait_for_function("HeroPlugin.State.currentCatalog === 'movies'")
         assert page.locator("#heroLogo").inner_text() == "Filme salvo"
-        assert page.evaluate("calls") == ["anime", "anime"], "lost movie cache during retry"
+        assert page.evaluate("calls") == ["anime"] * 3, "repeated request or lost movie cache"
         return
 
     assert page.locator(".hero-banner-loader").is_hidden()
-    if case not in ("idle", "reduced"):
+    if case not in ("idle", "reduced", "revisit"):
         assert page.locator(WATCH).get_attribute("aria-label") == before, "response changed selection"
         if case == "focus":
             page.keyboard.press("Enter")
@@ -189,7 +212,7 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge", headless=True, args=["--disable-gpu"])
         for case in ("geometry", "idle", "manual", "focus", "hover", "pause", "reduced",
-                     "anime-failure", "anime-hover"):
+                     "anime-failure", "anime-hover", "revisit"):
             ctx = browser.new_context(offline=True, service_workers="block", locale="pt-BR",
                                       reduced_motion="reduce" if case in ("geometry", "reduced") else "no-preference")
             page = ctx.new_page()

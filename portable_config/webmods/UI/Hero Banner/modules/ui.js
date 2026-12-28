@@ -180,8 +180,15 @@ window.HeroPlugin = window.HeroPlugin || {};
     function update() {
       const max = track.scrollWidth - track.clientWidth;
       controls.hidden = max < 2;
-      prev.disabled = track.scrollLeft < 1;
-      next.disabled = track.scrollLeft >= max - 1;
+      const first = track.scrollLeft < 1;
+      const last = track.scrollLeft >= max - 1;
+      // Move focus before disabling the paging button at either boundary.
+      if (!first) prev.disabled = false;
+      if (!last) next.disabled = false;
+      if (first && !last && document.activeElement === prev) next.focus({ preventScroll: true });
+      if (last && !first && document.activeElement === next) prev.focus({ preventScroll: true });
+      prev.disabled = first;
+      next.disabled = last;
     }
     function advance(direction) {
       const first = track.querySelector(".meta-item-container-Tj0Ib");
@@ -245,9 +252,9 @@ window.HeroPlugin = window.HeroPlugin || {};
 
     addHeroDiv() {
       const state = plugin.State;
-      if (!this.shouldShowHero() || this.root?.isConnected || state.isInitializing) return;
+      if (!this.shouldShowHero() || this.root?.isConnected) return;
       if (state.heroTitles.length) this.createHeroDirect();
-      else window.dispatchEvent(new CustomEvent("hero-request-init"));
+      else if (!state.isInitializing) window.dispatchEvent(new CustomEvent("hero-request-init"));
     },
 
     createHeroDirect() {
@@ -297,6 +304,7 @@ window.HeroPlugin = window.HeroPlugin || {};
 
       this.observeRotation();
       this.updateHeroContent(state.heroTitles[state.currentIndex], false);
+      if (this.pendingCatalog) this.showBannerLoading(this.pendingCatalog);
       window.dispatchEvent(new CustomEvent("hero-banner-created"));
     },
 
@@ -411,10 +419,11 @@ window.HeroPlugin = window.HeroPlugin || {};
     },
 
     showBannerLoading({ catalog, total } = {}) {
+      this.pendingCatalog = { catalog, total };
       const loader = this.root?.querySelector(".hero-banner-loader");
       if (!loader) return;
       clearTimeout(this.noticeTimer);
-      this.root.querySelector("#heroCatalogToggle").disabled = true;
+      this.root.querySelector("#heroCatalogToggle").setAttribute("aria-disabled", "true");
       loader.querySelector("progress").hidden = false;
       loader.hidden = false;
       loader.querySelector("span").textContent = catalog === "anime"
@@ -441,11 +450,12 @@ window.HeroPlugin = window.HeroPlugin || {};
     },
 
     hideBannerLoading() {
+      this.pendingCatalog = null;
       if (!this.root) return;
       const loader = this.root.querySelector(".hero-banner-loader");
       loader.hidden = true;
       loader.querySelector("progress").removeAttribute("value");
-      this.root.querySelector("#heroCatalogToggle").disabled = false;
+      this.root.querySelector("#heroCatalogToggle").removeAttribute("aria-disabled");
     },
 
     setupHeroObserver(callback) {
@@ -453,7 +463,8 @@ window.HeroPlugin = window.HeroPlugin || {};
       window.heroObserver = new MutationObserver(() => {
         if (!this.isBoardPage()) return;
         if (!this.resumeBoard?.isConnected && this.findParentElement()) this.updateResumeRail();
-        if (!plugin.State.isHeroDisabled && !plugin.State.isInitializing && !this.root?.isConnected) callback();
+        if (!plugin.State.isHeroDisabled && !this.root?.isConnected &&
+            (!plugin.State.isInitializing || plugin.State.heroTitles.length)) callback();
       });
       window.heroObserver.observe(document.body || document.documentElement, { childList: true, subtree: true });
     },
