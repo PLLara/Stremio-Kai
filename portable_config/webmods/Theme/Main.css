@@ -266,6 +266,13 @@ html body { background: var(--kai-bg); }
   }
 }
 
+@media (max-width: 640px) {
+  /* The desktop host keeps fullscreen support even in a narrow window. */
+  .main-nav-bars-container-wNjS5 .horizontal-nav-bar-container-Y_zvK .buttons-container-Oc5z1 .button-container-xT9_L {
+    display: flex;
+  }
+}
+
 @media (max-width: 540px) {
   html:root { --kai-gutter: 12px; }
   .vertical-nav-bar-container-UPAkA .nav-tab-button-tW6qT .icon-TzPrK { display: block; }
