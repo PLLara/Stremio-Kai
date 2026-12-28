@@ -51,10 +51,15 @@
     const active = progress || state === "starting";
     label(libraryButton, "library", progress,
       "Assistir offline" + (active ? " · Baixando " + progress : " · Abrir vídeos salvos"));
-    if (active) {
+    if (playerButton) playerButton.disabled = state === "busy";
+    if (state === "busy") {
+      label(playerButton, "download", "Em uso", "Outro vídeo está sendo baixado. Volte a ele para pausar.");
+    } else if (active) {
       label(playerButton, "pause", progress || "Preparando", "Pausar download " + progress + " (Ctrl+D)");
     } else if (state === "saved") {
       label(playerButton, "saved", "Salvo", "Abrir vídeos salvos");
+    } else if (state === "error") {
+      label(playerButton, "download", "Tentar de novo", "Falha no download. Tentar novamente (Ctrl+D)");
     } else if (state === "paused") {
       label(playerButton, "resume", "Retomar", "Retomar download (Ctrl+D)");
     } else {
@@ -63,9 +68,11 @@
   }
 
   function mount() {
+    // The router retains previous pages, including their headers, in the DOM.
+    const route = document.querySelector(".routes-container > .route-container:last-child") || document;
     if (location.hash.startsWith("#/player")) {
       libraryButton?.remove();
-      const player = document.querySelector(playerSelector);
+      const player = route.querySelector(playerSelector);
       const nav = player?.querySelector('[class*="horizontal-nav-bar-container"]')
         || player?.querySelector('[class*="nav-bar-layer"]');
       if (!nav || nav.contains(playerButton)) return;
@@ -74,7 +81,7 @@
       nav.insertBefore(playerButton, nav.querySelector(':scope > [class*="buttons-container"]'));
     } else {
       playerButton?.remove();
-      const actions = document.querySelector(tabsSelector);
+      const actions = route.querySelector(tabsSelector);
       if (!actions || actions.contains(libraryButton)) return;
       libraryButton ??= button("kai-offline", () => "browse-downloads");
       actions.prepend(libraryButton);
@@ -99,9 +106,9 @@
     // Routes and full-screen player controls can mount after hashchange.
     const observer = new MutationObserver(() => {
       const current = location.hash.startsWith("#/player") ? playerButton : libraryButton;
-      if (!current?.isConnected) mount();
+      if (!current?.isConnected || current.closest(".route-container:not(:last-child)")) mount();
     });
-    observer.observe(document.getElementById("app") || document.body, {subtree: true, childList: true});
+    observer.observe(document.body, {subtree: true, childList: true});
     window.addEventListener("hashchange", mount);
     mount();
   }

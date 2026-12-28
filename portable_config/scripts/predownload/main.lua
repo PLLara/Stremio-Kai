@@ -15,7 +15,7 @@ end
 
 local function refresh()
     if job then
-        publish(job.progress or "starting")
+        publish(job.url == mp.get_property("path") and (job.progress or "starting") or "busy")
     else
         publish(last_path == mp.get_property("path") and last_state or "idle")
     end
@@ -33,7 +33,8 @@ local function show_progress()
     if not done or not total or total <= 0 then return end
     local percent = math.min(99, math.floor(done * 100 / total))
     job.progress = tostring(percent)
-    publish(job.progress)
+    refresh()
+    if job.url ~= mp.get_property("path") then overlay:remove(); return end
     overlay.res_y = 720
     overlay.data = string.format(
         "{\\an8\\fs21\\bord2\\shad0\\1c&HFFFFFF&\\3c&H181421&\\pos(%d,92)}" ..
@@ -48,6 +49,10 @@ timer:kill()
 
 local function toggle()
     if job then
+        if job.url ~= mp.get_property("path") then
+            mp.osd_message("Outro vídeo está sendo baixado. Volte a ele para pausar.", 4)
+            return
+        end
         job.paused = true
         mp.abort_async_command(job.id)
         return
@@ -67,7 +72,7 @@ local function toggle()
     end
     if #filters > 0 then source = source .. "?" .. table.concat(filters, "&") end
     os.remove(status)
-    job = {}
+    job = {url = url}
     refresh()
     mp.osd_message("Preparando download…", 1)
     timer:resume()
@@ -111,7 +116,12 @@ mp.register_script_message("browse-downloads", function()
         name = "subprocess",
         args = { python, worker, "--browse" },
         playback_only = false,
-    }, function() browsing = false end)
+    }, function(ok, result)
+        browsing = false
+        if not ok or result.status ~= 0 then
+            mp.osd_message("Não foi possível abrir os vídeos salvos. Verifique a pasta Vídeos e o MPV.", 6)
+        end
+    end)
 end)
 mp.add_key_binding("Ctrl+d", "toggle-download", toggle)
 mp.register_event("shutdown", function()

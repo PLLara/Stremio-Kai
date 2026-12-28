@@ -2,6 +2,7 @@
 import argparse
 import base64
 import hashlib
+from itertools import product
 import json
 import subprocess
 from pathlib import Path
@@ -18,7 +19,7 @@ SCRIPTS = (
     "UI/player-clock-eta.js",
     "UI/predownload.js",
 )
-SIZES = ["1280x720", "1440x900", "2000x1200", "800x600"]
+SIZES = ["1280x720", "1440x900", "2000x1200", "800x600", "390x844"]
 SHELL = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"></head>
 <body><div id="app"><div class="router-_65XU routes-container">
 <div class="route-container"><div class="route-content"></div></div></div></div></body></html>"""
@@ -47,7 +48,94 @@ def assets(ref):
     return ref, {f: read(f) for f in [*css, *SCRIPTS]}
 
 
-def exercise(page, scripts, shell_css, folder, size, result):
+def check_downloads(page, capture, errors):
+    active = page.locator(".routes-container > .route-container:last-child")
+    offline = active.locator(".buttons-container-Oc5z1 #kai-offline")
+    player = active.locator(".player-container-wIELK #kai-predownload")
+    envelope = {"type": 6, "object": "transport", "method": "handleInboundJSON"}
+    observe = {**envelope, "args": ["mpv-observe-prop", "user-data/kai-download"]}
+    if page.evaluate("messages").count(observe) != 1:
+        errors.append("expected one MPV download observer")
+
+    def route(hash_value):
+        page.evaluate("changeRoute", hash_value)
+        page.evaluate("commitRoute()")
+
+    def check_button(button, label):
+        if button.count() != 1 or not button.evaluate("""button => {
+            const r = button.getBoundingClientRect();
+            return r.left >= 0 && r.right <= innerWidth && r.width >= 32 && r.height >= 32 &&
+                button.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
+        }"""):
+            errors.append(label + " missing, covered, offscreen or too small")
+            return False
+        return True
+
+    def check_action(button, action):
+        page.evaluate("messages.length = 0")
+        button.click()
+        command = ["mpv-command", ["script-message-to", "predownload", action]]
+        if page.evaluate("messages") != [{**envelope, "args": command}]:
+            errors.append("expected exactly one MPV " + action)
+
+    def check_offline(label):
+        if not check_button(offline, label):
+            return
+        if page.locator("#kai-offline").count() != 1:
+            errors.append(label + " duplicate offline button in retained route")
+        check_action(offline, "browse-downloads")
+
+    # All five keystrokes occur before the native search input is committed.
+    page.keyboard.type("kz")
+    page.keyboard.press("Backspace")
+    page.keyboard.type("ai")
+    if not page.evaluate("location.hash.startsWith('#/search')"):
+        errors.append("keyboard search did not open")
+    route("#/search")
+    field = active.locator(".search-bar-container-asfq1 input")
+    if not field.evaluate("el => el === document.activeElement && el.value === 'kai'"):
+        errors.append("search did not preserve kz, Backspace, ai before mount")
+    check_offline("search header")
+    route("#/")
+    check_offline("restored home header")
+
+    route("#/player/fixture")
+    player.first.wait_for()
+    active.locator("#player-clock-eta").wait_for(state="attached")
+    capture("player")
+    if page.locator("#kai-offline").count():
+        errors.append("offline header action retained in player")
+    if check_button(player, "download action"):
+        check_action(player, "toggle-download")
+        for state, caption, action in [
+            ("47", "47%", "toggle-download"),
+            ("paused", "Retomar", "toggle-download"),
+            ("saved", "Salvo", "browse-downloads"),
+            ("idle", "Baixar", None),
+            ("busy", "Em uso", None),
+        ]:
+            page.evaluate("([value, serialized]) => downloadEvent(value, serialized)",
+                          [state, state in ("47", "saved")])
+            if player.text_content().strip() != caption:
+                errors.append("incorrect download label for " + state)
+            if state == "busy":
+                page.evaluate("messages.length = 0")
+                player.evaluate("el => el.click()")
+                if not player.is_disabled() or page.evaluate("messages.length"):
+                    errors.append("another title's download can be interrupted")
+            elif player.is_disabled():
+                errors.append("disabled download action for " + state)
+            elif action:
+                check_action(player, action)
+    route("#/library")
+    check_offline("library header")
+    if page.locator("#kai-predownload").count():
+        errors.append("download action not detached on exit")
+    route("#/")
+    check_offline("home after player and library")
+
+
+def exercise(page, scripts, shell_css, folder, size, result, order):
     width, height = map(int, size.split("x"))
     page.set_viewport_size({"width": width, "height": height})
     page.set_default_timeout(5000)
@@ -71,7 +159,10 @@ def exercise(page, scripts, shell_css, folder, size, result):
     page.clock.set_fixed_time("2026-01-01T23:15:00Z")
     page.goto("https://kai.invalid/#/")
     page.add_style_tag(content=shell_css)
-    for path, source in scripts.items():
+    styles = list(scripts.items())
+    if order == "reverse":
+        styles.reverse()
+    for path, source in styles:
         if path.endswith(".css"):
             # An offline @import failure must not discard the rest of a stylesheet.
             page.evaluate("""text => {
@@ -107,6 +198,11 @@ def exercise(page, scripts, shell_css, folder, size, result):
     page.keyboard.press("ArrowDown")
     if not page.evaluate("document.activeElement.closest('.hero-container') !== null"):
         errors.append("down from navigation missed the hero")
+    posters = page.locator(".continue-watching-row-ZiNSa .meta-item-container-Tj0Ib")
+    page.keyboard.press("ArrowDown")
+    if not posters.first.evaluate("el => el.contains(document.activeElement)"):
+        errors.append("down from hero missed first Continue Watching poster")
+    page.evaluate("document.querySelector('.board-content-nPWv1').scrollTop = 0")
     page.locator(".hero-control-btn").last.focus()
     page.keyboard.press("Enter")
     page.wait_for_function("document.querySelector('#heroLogo')?.textContent.includes('A última')")
@@ -139,41 +235,12 @@ def exercise(page, scripts, shell_css, folder, size, result):
         errors.append("watch opened wrong title")
     page.evaluate("location.hash='#/'")
     page.wait_for_function("location.hash==='#/'")
-    posters = page.locator(".continue-watching-row-ZiNSa .meta-item-container-Tj0Ib")
     posters.first.focus()
     for key, index in [("ArrowRight", 1), ("ArrowLeft", 0)]:
         page.keyboard.press(key)
         if not posters.nth(index).evaluate("el => el.contains(document.activeElement)"):
             errors.append("poster focus failed " + key)
-    page.keyboard.type("kai")
-    field = page.locator(".search-bar-container-asfq1 input")
-    try:
-        field.wait_for()
-        if not field.evaluate("el => el === document.activeElement && el.value === 'kai'"):
-            errors.append("search dropped characters during route change")
-    except Error:
-        errors.append("keyboard search did not open")
-    page.evaluate("location.hash='#/player/fixture'")
-    download = page.locator("#kai-predownload")
-    download.first.wait_for()
-    page.locator("#player-clock-eta").wait_for(state="attached")
-    capture("player")
-    if download.count() != 1:
-        errors.append("duplicate download action")
-    if not download.first.evaluate("""button => {
-        const r = button.getBoundingClientRect();
-        return r.left >= 0 && r.right <= innerWidth && r.width >= 32 && r.height >= 32 &&
-            button.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
-    }"""):
-        errors.append("download action offscreen, covered or too small")
-    download.first.click()
-    messages = page.evaluate("messages")
-    command = ["mpv-command", ["script-message-to", "predownload", "toggle-download"]]
-    expected = {"type": 6, "object": "transport", "method": "handleInboundJSON", "args": command}
-    if [m for m in messages if m.get("args") == command] != [expected]:
-        errors.append("mpv download bridge must fire exactly once")
-    page.evaluate("location.hash='#/library'")
-    download.wait_for(state="detached")
+    check_downloads(page, capture, errors)
 
 
 def main():
@@ -183,11 +250,13 @@ def main():
     parser.add_argument("--shell-css", type=Path, default=HERE / "shell.css")
     parser.add_argument("--out", type=Path, default=ROOT / ".local/qa/render")
     parser.add_argument("--size", nargs="+", default=SIZES)
+    parser.add_argument("--css-order", choices=["normal", "reverse", "both"], default="normal")
     parser.add_argument("--channel", default="msedge", help="Installed Chromium channel or 'bundled'")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     shell = args.shell_css.read_bytes()
-    report = {"shellSha256": hashlib.sha256(shell).hexdigest()}
+    orders = ["normal", "reverse"] if args.css_order == "both" else [args.css_order]
+    report = {"shellSha256": hashlib.sha256(shell).hexdigest(), "cssOrder": orders}
     with sync_playwright() as p:
         browser = p.chromium.launch(
             channel=None if args.channel == "bundled" else args.channel,
@@ -197,18 +266,21 @@ def main():
         for label, ref in [("before", args.before), ("after", args.after)]:
             if not ref:
                 continue
-            folder = args.out / label
-            folder.mkdir(exist_ok=True)
             revision, scripts = assets(ref)
             digest = hashlib.sha256(json.dumps(scripts, sort_keys=True).encode()).hexdigest()
             report[label] = {"ref": revision, "assetsSha256": digest, "cases": {}}
-            for size in args.size:
+            for order, size in product(orders, args.size):
+                case_name = size if len(orders) == 1 else f"{order}/{size}"
+                folder = args.out / label
+                if len(orders) > 1:
+                    folder /= order
+                folder.mkdir(parents=True, exist_ok=True)
                 context = browser.new_context(service_workers="block", locale="pt-BR",
                                               timezone_id="America/Sao_Paulo", offline=True)
                 page = context.new_page()
                 case = {"errors": [], "views": {}}
                 try:
-                    exercise(page, scripts, shell.decode("utf-8"), folder, size, case)
+                    exercise(page, scripts, shell.decode("utf-8"), folder, size, case, order)
                 except Error as ex:
                     case["errors"].append(str(ex))
                     if not page.is_closed():
@@ -218,8 +290,8 @@ def main():
                             case["errors"].append(str(error))
                 finally:
                     context.close()
-                report[label]["cases"][size] = case
-                print(label, size, "; ".join(case["errors"]) or "PASS", flush=True)
+                report[label]["cases"][case_name] = case
+                print(label, case_name, "; ".join(case["errors"]) or "PASS", flush=True)
         browser.close()
     (args.out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf8")
     return int(any(case["errors"] for case in report["after"]["cases"].values()))

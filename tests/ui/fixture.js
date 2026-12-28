@@ -68,28 +68,54 @@
       ${["Continuar assistindo","Filmes populares","Séries em destaque"].map(row).join("")}
     </div></div></div></div>`;
 
-  function mountSearch() {
-    const search = document.querySelector(".search-bar-container-asfq1");
-    if (!search || search.querySelector("input")) return;
-    search.classList.add("active");
-    search.firstElementChild.outerHTML = '<input class="search-input-IQ0ZW" tabindex="-1" type="text">';
-  }
-  document.querySelector(".search-bar-container-asfq1").onclick = () => { location.hash = "#/search"; };
-  window.addEventListener("hashchange", () => {
-    // React may need several frames before the input replaces its placeholder.
-    if (location.hash.startsWith("#/search")) setTimeout(mountSearch, 100);
+  // Capture native markup before the scripts insert their own controls.
+  const stack = document.querySelector(".routes-container");
+  const header = route.querySelector(".horizontal-nav-bar-ji5GB").outerHTML;
+  window.changeRoute = async hash => {
+    if (location.hash === hash) return;
+    await new Promise(resolve => {
+      window.addEventListener("hashchange", resolve, {once:true});
+      location.hash = hash;
+    });
+  };
+  // Tests intentionally commit each route in a separate browser task after
+  // hashchange. This keeps the old React page mounted, including its header.
+  window.commitRoute = () => {
+    if (location.hash === "#/") {
+      while (stack.children.length > 1) stack.lastElementChild.remove();
+      return;
+    }
+    const page = document.createElement("div");
+    page.className = "route-container";
+    page.innerHTML = '<div class="route-content"></div>';
+    const content = page.firstElementChild;
     if (location.hash.startsWith("#/player")) {
-      route.innerHTML = `<div class="player-container-wIELK">
+      content.innerHTML = `<div class="player-container-wIELK">
         <nav class="layer-qalDW nav-bar-layer-r9HT5 horizontal-nav-bar-container-Y_zvK">
           <div class="button-container-xT9_L button-container-zVLH6 back-button-container-lDB1N" tabindex="-1">${icon("icon-T8MU6","M16 3L7 12L16 21")}</div>
           <h2 class="title-DGh6h">Fronteira • Temporada 2 • Episódio 4 • O fim da estrada</h2>
           ${actions}</nav></div>`;
+    } else {
+      content.innerHTML = '<div class="main-nav-bars-container-wNjS5">' + header + '</div>';
+      if (location.hash.startsWith("#/search")) {
+        const search = content.querySelector(".search-bar-container-asfq1");
+        search.classList.add("active");
+        search.firstElementChild.outerHTML = '<input class="search-input-IQ0ZW" tabindex="-1" type="text">';
+      }
     }
-  });
+    stack.append(page);
+  };
+  document.querySelector(".search-bar-container-asfq1").onclick = () => { location.hash = "#/search"; };
 
   window.messages = [];
   window.chrome = window.chrome || {};
-  window.chrome.webview = {postMessage: input => window.messages.push(typeof input === "string" ? JSON.parse(input) : input)};
+  const bridge = window.chrome.webview = new EventTarget();
+  bridge.postMessage = input => window.messages.push(typeof input === "string" ? JSON.parse(input) : input);
+  window.downloadEvent = (value, serialized = false) => {
+    const data = {args:["mpv-prop-change", {name:"user-data/kai-download", data:value}]};
+    bridge.dispatchEvent(new MessageEvent("message", {data:serialized ? JSON.stringify(data) : data}));
+  };
+  window.fixtureTitles = titles;
   window.mountHero = () => {
     const { State, UI } = window.HeroPlugin;
     Object.assign(State,{heroTitles:titles, isAutoRotating:false, isHeroDisabled:false});

@@ -235,6 +235,12 @@
               activeEl?.closest("select, #kai-wizard-overlay, [role=dialog]")) return;
           if (searchObserver) {
             if (e.key === "Escape") stopSearch();
+            else if (e.key === "Backspace") {
+              e.preventDefault();
+              e.stopPropagation();
+              pendingText = Array.from(pendingText).slice(0, -1).join("");
+              return;
+            }
             else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
               e.preventDefault();
               e.stopPropagation();
@@ -270,8 +276,8 @@
             );
             // Find the first row/item whose top edge is visible in the viewport (60px buffer for the Top Nav banner)
             const visibleItem =
-              allItems.find((row) => row.getBoundingClientRect().top > 60) ||
-              allItems[0];
+              allItems.find((row) => visible(row) && row.getBoundingClientRect().top > 60) ||
+              allItems.find(visible);
             if (visibleItem) {
               const target =
                 visibleItem.classList.contains("meta-item-container-Tj0Ib") ||
@@ -280,9 +286,8 @@
                 visibleItem.classList.contains("stream-container-JPdah") ||
                 visibleItem.classList.contains("toggle-container-lZfHP")
                   ? visibleItem
-                  : visibleItem.querySelector(
-                      ".meta-item-container-Tj0Ib, .see-all-container-MoOtW",
-                    );
+                  : visibleItem.querySelector(".meta-item-container-Tj0Ib") ||
+                    visibleItem.querySelector(".see-all-container-MoOtW");
               if (focusItem(target)) return true;
             }
             return false;
@@ -783,9 +788,9 @@
               if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
                 const items = Array.from(
                   container.querySelectorAll(
-                    ".meta-item-container-Tj0Ib, .see-all-container-MoOtW",
+                    ".meta-item-container-Tj0Ib, .see-all-container-MoOtW, .kai-rail-controls button",
                   ),
-                );
+                ).filter(visible);
                 const currentIndex = items.findIndex((item) => item.contains(activeEl));
                 const modifier = e.key === "ArrowRight" ? 1 : -1;
                 const nextItem = items[currentIndex + modifier];
@@ -1138,48 +1143,13 @@
             } else if (activeEl && activeEl !== document.body) {
               // Continue Watching shortcut: redirect click to the play-icon layer so the
               // last-used stream starts immediately instead of navigating to the detail page.
-              const inContinueWatching = activeEl.closest(
-                ".continue-watching-row-ZiNSa",
-              );
-              if (inContinueWatching) {
-                const playIcon =
-                  activeEl.querySelector(".play-icon-layer-vpQIo") ||
-                  activeEl
-                    .closest(".meta-item-container-Tj0Ib")
-                    ?.querySelector(".play-icon-layer-vpQIo");
-                if (playIcon) {
-                  playIcon.dispatchEvent(
-                    new MouseEvent("mousedown", {
-                      bubbles: true,
-                      cancelable: true,
-                    }),
-                  );
-                  playIcon.dispatchEvent(
-                    new MouseEvent("mouseup", {
-                      bubbles: true,
-                      cancelable: true,
-                    }),
-                  );
-                  playIcon.click();
-                }
+              const target = activeEl
+                .closest(".continue-watching-row-ZiNSa .meta-item-container-Tj0Ib")
+                ?.querySelector(".play-icon-layer-vpQIo") || activeEl;
+              for (const type of ["mousedown", "mouseup"]) {
+                target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
               }
-
-              // React ignores programmatic Enter keydowns on non-form elements. Simulating physical mouse interactions natively triggers its internal pointer event states.
-              if (!inContinueWatching) {
-                activeEl.dispatchEvent(
-                  new MouseEvent("mousedown", {
-                    bubbles: true,
-                    cancelable: true,
-                  }),
-                );
-                activeEl.dispatchEvent(
-                  new MouseEvent("mouseup", {
-                    bubbles: true,
-                    cancelable: true,
-                  }),
-                );
-                activeEl.click();
-              }
+              target.click();
             } else if (!window.location.hash.startsWith("#/player")) {
               // Cold start: nothing is focused yet. Snap to the first visible grid item
               // without clicking — D-pad then snaps here first, A fires on the next press.

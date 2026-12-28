@@ -120,6 +120,7 @@ def browse():
     """Keep file selection and playback outside the web page, even offline."""
     FOLDER.mkdir(parents=True, exist_ok=True)
     picker = """
+        $ErrorActionPreference = 'Stop'
         Add-Type -AssemblyName System.Windows.Forms
         $pick = New-Object System.Windows.Forms.OpenFileDialog
         $pick.Title = 'Assistir offline - Stremio Kai'
@@ -136,16 +137,29 @@ def browse():
         stdout=subprocess.PIPE, encoding="utf-8-sig", check=True,
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
+    if not result.stdout:
+        return  # Dialog cancelled.
     selected = Path(result.stdout)
-    if selected.is_file() and selected.suffix.lower()[1:] in VIDEO_TYPES:
-        mpv = Path(__file__).resolve().parents[2] / "mpv" / "mpv.exe"
-        subprocess.Popen([str(mpv), "--no-config", "--", str(selected)])
+    if not selected.is_file() or selected.suffix.lower()[1:] not in VIDEO_TYPES:
+        raise DownloadError("Escolha um arquivo de vídeo disponível no computador.")
+    mpv = Path(__file__).resolve().parents[2] / "mpv" / "mpv.exe"
+    subprocess.Popen([str(mpv), "--no-config", "--", str(selected)])
 
 
 def main():
     if sys.argv[1:] == ["--browse"]:
-        browse()
-        return 0
+        try:
+            browse()
+            return 0
+        except (OSError, subprocess.SubprocessError, DownloadError) as exc:
+            # The offline shortcut has no terminal and the home screen hides MPV's OSD.
+            message = str(exc) if isinstance(exc, DownloadError) else (
+                "Não foi possível abrir os vídeos salvos. Verifique a pasta Vídeos e o MPV do Kai."
+            )
+            if sys.platform == "win32":
+                import ctypes
+                ctypes.windll.user32.MessageBoxW(None, message, "Stremio Kai", 0x10)
+            return 1
     status = Path(sys.argv[1])
     last_update = 0
 

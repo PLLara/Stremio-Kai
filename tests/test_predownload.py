@@ -113,6 +113,29 @@ class PredownloadTests(unittest.TestCase):
                 self.save()
         self.assertFalse(list(self.folder.glob("*.mkv")))
 
+    def test_browse_playback_or_cancellation(self):
+        video = self.folder / "Ação & aventura (2026).mkv"
+        video.touch()
+        with patch.object(download, "FOLDER", self.folder), \
+                patch.object(download.subprocess, "CREATE_NO_WINDOW", 0, create=True), \
+                patch.object(download.subprocess, "run") as dialog, \
+                patch.object(download.subprocess, "Popen") as play:
+            dialog.return_value.stdout = ""
+            download.browse()
+            play.assert_not_called()
+            for path in ("missing.mkv", "partial.mkv.part", "other.exe"):
+                filename = self.folder / path
+                if path != "missing.mkv":
+                    filename.touch()
+                dialog.return_value.stdout = str(filename)
+                with self.assertRaises(download.DownloadError):
+                    download.browse()
+                play.assert_not_called()
+            dialog.return_value.stdout = str(video)
+            download.browse()
+            mpv = Path(download.__file__).resolve().parents[2] / "mpv" / "mpv.exe"
+            play.assert_called_once_with([str(mpv), "--no-config", "--", str(video)])
+
     def test_reject_other_streams_and_unsafe_extensions(self):
         for url in (URL.replace("127.0.0.1", "example.org"), URL + "/stats.json",
                     "file:///movie.mp4", "http://127.0.0.1:11470/proxy/video"):

@@ -162,7 +162,7 @@
                         <!-- Step 1: Welcome -->
                         <div class="kai-wizard-step active" data-step="0">
                             <p style="text-align:center; color:var(--kai-wiz-text); line-height:1.55; max-width:38ch; margin:1.5rem auto">
-                                Comece com os ajustes padrão ou personalize a imagem, o idioma e a reprodução.
+                                Escolha um filme para assistir agora ou use <strong>Baixar</strong> no player de torrents para ver depois.
                             </p>
                         </div>
 
@@ -294,7 +294,7 @@
                         <!-- Step 6: Finish -->
                         <div class="kai-wizard-step" data-step="5">
                             <div style="text-align: center;">
-                                <p style="color:var(--kai-wiz-subtext); line-height:1.55;">Para ver um filme offline, abra um torrent no player e selecione <strong>Baixar</strong>. Você pode mudar estas preferências em Configurações.</p>
+                                <p style="color:var(--kai-wiz-subtext); line-height:1.55;">Para concluir um download, mantenha o Kai aberto. Encontre seus filmes no botão <strong>Assistir offline</strong> da barra superior ou no atalho de mesmo nome na pasta do Kai.</p>
                                 <div style="display: flex; justify-content: center; align-items: center; margin-top: 1rem;">
                                     <a href="#" class="kai-wizard-donation" id="kz-donate" style="margin: 0; display: inline-flex; align-items: center; padding-bottom: 0;">
                                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="kai-wizard-icon kai-wizard-icon-heart" style="width: 18px; height: 18px; margin: 0 6px;">
@@ -324,7 +324,7 @@
                             <div class="kai-wizard-dot"></div>
                         </div>
                         <div class="kai-wizard-btns">
-                            <button class="kai-wizard-btn kai-wizard-btn-back" id="kz-defaults">Usar padrões</button>
+                            <button class="kai-wizard-btn kai-wizard-btn-back" id="kz-defaults">Explorar agora</button>
                             <button class="kai-wizard-btn kai-wizard-btn-back" id="kz-back" style="display:none">Voltar</button>
                             <button class="kai-wizard-btn kai-wizard-btn-next" id="kz-next">Personalizar</button>
                         </div>
@@ -346,7 +346,7 @@
     },
 
     bindEvents() {
-      state.dom.overlay.querySelector("#kz-defaults").onclick = () => this.finish();
+      state.dom.overlay.querySelector("#kz-defaults").onclick = () => this.finish("#/");
       for (const field of state.dom.overlay.querySelectorAll("button[role=switch], select, input")) {
         const label = field.closest(".kai-wizard-option, .kai-wizard-input-group")
           ?.querySelector(".kai-wizard-opt-title, .kai-wizard-input-label");
@@ -504,6 +504,7 @@
                 val,
               );
 
+              if (input.value.trim() !== val || !input.isConnected) return;
               if (result.valid) {
                 window.MetadataModules.apiKeys.setKey(provider, val);
                 statusEl.innerHTML =
@@ -636,8 +637,8 @@
       }
     },
 
-    finish() {
-      window.location.hash = CONFIG.LOGIN_URL;
+    finish(destination = CONFIG.LOGIN_URL) {
+      window.location.hash = destination;
 
       // Finalize: Clear Caches and Reload if needed
       if (state.heroBannerModified || state.cacheClearNeeded) {

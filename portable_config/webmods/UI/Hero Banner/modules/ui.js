@@ -329,7 +329,7 @@ window.HeroPlugin = window.HeroPlugin || {};
       return this.root?.isConnected && this.inView && !document.hidden &&
         !this.root.matches(":hover") && !this.root.querySelector(":focus-visible") &&
         !plugin.State.isSwitching &&
-        plugin.State.isAutoRotating && plugin.State.heroTitles.length > 1;
+        plugin.State.isAutoRotating && (plugin.State.heroTitles.length > 1 || !!plugin.State.queuedTitles);
     },
 
     updateRotationButton() {
@@ -382,7 +382,7 @@ window.HeroPlugin = window.HeroPlugin || {};
       if (!this.root) return;
       const { currentIndex, heroTitles } = plugin.State;
       const track = this.root.querySelector(".hero-indicators");
-      track.parentElement.hidden = heroTitles.length < 2;
+      track.parentElement.hidden = heroTitles.length < 2 && !plugin.State.queuedTitles;
       // A sliding set of five targets keeps 20-title catalogs operable on narrow displays.
       const count = Math.min(heroTitles.length, 5);
       const first = Math.max(0, Math.min(currentIndex - 2, heroTitles.length - count));

@@ -20,6 +20,7 @@ window.HeroPlugin.Main = {
     const Cache = window.HeroPlugin.Cache;
     const Service = window.HeroPlugin.catalogService;
     const UI = window.HeroPlugin.UI;
+    let selectedDuringStartup = false;
 
     // ==========================================
     // UTILITIES
@@ -105,23 +106,43 @@ window.HeroPlugin.Main = {
       HeroState.isInitializing = true;
       try {
         const catalog = HeroState.currentCatalog;
-        if (!cachedCatalog(catalog).length) UI.createHeroDirect();
+        const cold = !cachedCatalog(catalog).length;
+        const wasPlaying = HeroState.isAutoRotating;
+        if (cold) {
+          // The saved film catalog is a better placeholder than the built-in
+          // selection, and remains usable if the preferred anime feed fails.
+          if (catalog === "anime") HeroState.heroTitles = cachedCatalog("movies");
+          UI.createHeroDirect();
+        }
         const titles = await loadCatalog(catalog);
-        if (titles.length) {
-          HeroState.heroTitles = titles;
-          HeroState.currentIndex = 0;
+        const keepSelection = cold && UI.root?.isConnected && (
+          selectedDuringStartup || (wasPlaying && !HeroState.isAutoRotating) ||
+          UI.root.matches(":focus-within, :hover")
+        );
+        if (!titles.length) HeroState.currentCatalog = "movies";
+        if (keepSelection) {
+          // Keep the current link, its focus and its destination together. Apply
+          // fresh data at a slide boundary, never underneath a click or Enter.
+          if (titles.length) {
+            HeroState.queuedTitles = titles;
+            if (HeroState.heroTitles.length === 1) UI.updateIndicators();
+          }
+          UI.injectCatalogToggle();
         } else {
-          HeroState.heroTitles = [...HeroState.fallbackTitles];
-          HeroState.movieSeriesTitles = HeroState.heroTitles;
-          HeroState.currentCatalog = "movies";
+          const available = titles.length ? titles : cachedCatalog("movies");
+          HeroState.heroTitles = available.length ? available : [...HeroState.fallbackTitles];
+          HeroState.currentIndex = 0;
+          UI.createHeroDirect();
         }
         HeroState.initializationComplete = true;
         HeroState.titlesReady = true;
-        UI.createHeroDirect();
-        if (!titles.length) UI.showCatalogError("Catálogo indisponível. Exibindo seleções do Kai.");
+        if (!titles.length) UI.showCatalogError(HeroState.movieSeriesTitles.length
+          ? "Animes indisponíveis. Exibindo filmes e séries salvos no catálogo."
+          : "Catálogo indisponível. Exibindo seleções do Kai.");
         setupBackgroundTimers(titles.length > 0);
       } finally {
         HeroState.isInitializing = false;
+        startAutoRotate();
       }
     }
 
@@ -215,14 +236,23 @@ window.HeroPlugin.Main = {
     // ROTATION LOGIC
     // ==========================================
 
+    function advanceTitle(direction) {
+      if (HeroState.queuedTitles) {
+        HeroState.heroTitles = HeroState.queuedTitles;
+        HeroState.queuedTitles = null;
+        HeroState.currentIndex = direction > 0 ? 0 : HeroState.heroTitles.length - 1;
+      } else {
+        const count = HeroState.heroTitles.length;
+        HeroState.currentIndex = (HeroState.currentIndex + direction + count) % count;
+      }
+      UI.updateHeroContent(HeroState.heroTitles[HeroState.currentIndex]);
+      if (HeroState.heroTitles.length < 2) stopAutoRotate();
+    }
+
     function startAutoRotate() {
       stopAutoRotate();
-      if (UI.canRotate()) {
-        HeroState.autoRotateInterval = setInterval(() => {
-          HeroState.currentIndex =
-            (HeroState.currentIndex + 1) % HeroState.heroTitles.length;
-          UI.updateHeroContent(HeroState.heroTitles[HeroState.currentIndex]);
-        }, CONFIG.ROTATION_INTERVAL);
+      if (!HeroState.isInitializing && UI.canRotate()) {
+        HeroState.autoRotateInterval = setInterval(() => advanceTitle(1), CONFIG.ROTATION_INTERVAL);
       }
     }
 
@@ -252,6 +282,7 @@ window.HeroPlugin.Main = {
         window.location.hash = `#/detail/${type}/${imdbId}`;
       },
       goToTitle: (index) => {
+        if (HeroState.isInitializing) selectedDuringStartup = true;
         if (
           index !== HeroState.currentIndex &&
           index >= 0 &&
@@ -263,16 +294,13 @@ window.HeroPlugin.Main = {
         }
       },
       nextTitle: () => {
-        HeroState.currentIndex =
-          (HeroState.currentIndex + 1) % HeroState.heroTitles.length;
-        UI.updateHeroContent(HeroState.heroTitles[HeroState.currentIndex]);
+        if (HeroState.isInitializing) selectedDuringStartup = true;
+        advanceTitle(1);
         resetAutoRotate();
       },
       previousTitle: () => {
-        HeroState.currentIndex =
-          (HeroState.currentIndex - 1 + HeroState.heroTitles.length) %
-          HeroState.heroTitles.length;
-        UI.updateHeroContent(HeroState.heroTitles[HeroState.currentIndex]);
+        if (HeroState.isInitializing) selectedDuringStartup = true;
+        advanceTitle(-1);
         resetAutoRotate();
       },
       skipLoading: () => {
@@ -292,6 +320,7 @@ window.HeroPlugin.Main = {
             return;
           }
           HeroState.currentCatalog = target;
+          HeroState.queuedTitles = null;
           HeroState.heroTitles = titles;
           HeroState.currentIndex = 0;
           UI.updateHeroContent(titles[0]);

@@ -7,13 +7,11 @@
 const POPUP_CONFIG = {
   popupClass: "metadata-hover-popup",
   popupContentClass: "metadata-hover-popup-content",
-  maxWidth: 380, // Maximum popup width in pixels
-  maxHeight: 800, // Maximum popup height in pixels
-  offset: 10, // Distance from poster in pixels
-  offsetY: 250,
+  maxWidth: 420,
+  minSideWidth: 260,
+  offset: 10, // Gap from the poster and viewport edges
   showDelay: 800, // Delay before showing popup (ms)
   hideDelay: 200, // Delay before hiding popup (ms)
-  observerRetryDelay: 1000, // Retry observer setup
   verboseLogging: false, // Enable detailed logging
   defaultAvatarUrl:
     "https://icons.veryicon.com/png/128/clothes-accessories/through-item/avatar-10.png",
@@ -448,34 +446,8 @@ class MemoizationCache {
   clear() {
     this.cache.clear();
   }
-
-  // Clear cache when viewport changes (invalidate position calculations)
-  clearOnViewportChange() {
-    let lastViewport = { width: window.innerWidth, height: window.innerHeight };
-
-    const checkViewport = () => {
-      const currentViewport = {
-        width: window.innerWidth,
-        height: window.innerHeight,
-      };
-      if (
-        currentViewport.width !== lastViewport.width ||
-        currentViewport.height !== lastViewport.height
-      ) {
-        this.clear();
-        lastViewport = currentViewport;
-        PopupUtils.log("debug", "Viewport changed, cleared memoization cache");
-      }
-    };
-
-    // Check on resize and scroll
-    window.addEventListener("resize", checkViewport, { passive: true });
-    window.addEventListener("scroll", checkViewport, { passive: true });
-  }
 }
 
-// Global memoization caches
-const positionCache = new MemoizationCache(50); // Position calculations
 const contentCache = new MemoizationCache(200); // HTML content generation
 
 // IMDb rating color calculation - uses shared utility from ratingsUtils
@@ -489,9 +461,6 @@ const IMDbColorCalculator = {
     return "rgb(245, 197, 24)"; // Default gold
   },
 };
-
-// Initialize viewport change detection
-positionCache.clearOnViewportChange();
 
 // Utility functions for DOM manipulation and positioning
 class PopupUtils {
@@ -539,109 +508,48 @@ class PopupUtils {
     return popup;
   }
 
-  static calculatePopupPosition(posterRect, popupElement) {
-    // Create cache key from poster rect and popup dimensions
-    // Note: CSS min-height ensures offsetHeight is always sufficient for correct positioning
-    const popupWidth = popupElement.offsetWidth || POPUP_CONFIG.maxWidth;
-    const popupHeight = popupElement.offsetHeight || POPUP_CONFIG.maxHeight;
+  // Both getBoundingClientRect and the fixed panel use viewport coordinates.
+  // Prefer the side with enough room for the panel beside the hovered poster.
+  static positionPopup(poster, popup) {
+    const { offset: gap, maxWidth, minSideWidth } = POPUP_CONFIG;
+    const width = document.documentElement.clientWidth;
+    const height = document.documentElement.clientHeight || window.innerHeight;
+    const leftSpace = poster.left - 2 * gap;
+    const rightSpace = width - poster.right - 2 * gap;
+    const usableWidth = Math.max(0, width - 2 * gap);
+    const usableHeight = Math.max(0, height - 2 * gap);
+    const clamp = (n, low, high) => Math.max(low, Math.min(n, high));
+    let panelWidth = Math.min(maxWidth, usableWidth);
+    let verticalSpace = usableHeight;
+    let left, top, anchor; // Anchor at the top (0), middle (0.5), or bottom (1).
+    const middle = poster.top + poster.height / 2;
 
-    const cacheKey = MemoizationCache.generateKey(
-      Math.round(posterRect.left),
-      Math.round(posterRect.right),
-      Math.round(posterRect.top),
-      popupWidth,
-      popupHeight,
-      window.innerWidth,
-      window.innerHeight,
-      window.scrollX,
-      window.scrollY,
-    );
-
-    // Check cache first
-    const cached = positionCache.get(cacheKey);
-    if (cached) {
-      PopupUtils.log(
-        "debug",
-        "Position calculation cached - returning cached result",
-      );
-      return cached;
-    }
-
-    PopupUtils.log("debug", "Calculating popup position (cache miss)", {
-      posterRect: posterRect,
-      popupSize: { width: popupWidth, height: popupHeight },
-    });
-
-    const viewport = {
-      width: window.innerWidth,
-      height: window.innerHeight,
-      scrollX: window.scrollX,
-      scrollY: window.scrollY,
-    };
-
-    // Calculate poster center for balanced positioning
-    const posterCenterY = posterRect.top + posterRect.height / 2;
-
-    // Calculate available space above and below poster center
-    const spaceAbove = posterCenterY - viewport.scrollY;
-    const spaceBelow = viewport.height + viewport.scrollY - posterCenterY;
-
-    // Choose vertical direction based on available space
-    let top;
-    let verticalDirection;
-    if (spaceBelow >= popupHeight) {
-      // Enough space below - start at poster center, expand down
-      top = posterCenterY;
-      verticalDirection = "below";
-    } else if (spaceAbove >= popupHeight) {
-      // Enough space above - end at poster center, expand up
-      top = posterCenterY - popupHeight;
-      verticalDirection = "above";
+    if (Math.max(leftSpace, rightSpace) >= minSideWidth) {
+      const right = rightSpace >= panelWidth || rightSpace >= leftSpace;
+      panelWidth = Math.min(panelWidth, right ? rightSpace : leftSpace);
+      left = right ? poster.right + gap : poster.left - gap - panelWidth;
+      anchor = 0.5;
+      top = middle;
     } else {
-      // Not enough space either way - fallback to centering
-      top = posterCenterY - popupHeight / 2;
-      verticalDirection = spaceBelow > spaceAbove ? "below" : "above";
+      // Narrow window. Open vertically, leaving the poster centre clickable.
+      const above = middle > height / 2;
+      const available = above ? poster.top : height - poster.bottom;
+      // For especially short windows preserve at least a header and a line
+      // of text, while always keeping the poster centre available to click.
+      verticalSpace = clamp(available - 2 * gap, Math.min(96, usableHeight / 2), usableHeight);
+      left = (poster.left + poster.right - panelWidth) / 2;
+      anchor = above ? 1 : 0;
+      top = above ? poster.top - gap : poster.bottom + gap;
     }
 
-    // Ensure popup stays within viewport bounds
-    if (top < viewport.scrollY) {
-      top = viewport.scrollY + POPUP_CONFIG.offset;
-    }
-    if (top + popupHeight > viewport.height + viewport.scrollY) {
-      top =
-        viewport.height + viewport.scrollY - popupHeight - POPUP_CONFIG.offset;
-    }
-
-    // Horizontal positioning (unchanged)
-    let left = posterRect.right + POPUP_CONFIG.offset;
-    let position = "right";
-
-    // Check if right side fits
-    if (left + popupWidth > viewport.width + viewport.scrollX) {
-      // Try left side
-      left = posterRect.left - popupWidth - POPUP_CONFIG.offset;
-      position = "left";
-
-      // If left doesn't fit either, keep right but adjust
-      if (left < viewport.scrollX) {
-        left = posterRect.right + POPUP_CONFIG.offset;
-        position = "right";
-      }
-    }
-
-    // Determine vertical position relative to poster
-    const popupCenterY = top + popupHeight / 2;
-    const verticalPosition = popupCenterY < posterCenterY ? "above" : "below";
-
-    const result = { left, top, position, verticalPosition };
-    PopupUtils.log(
-      "debug",
-      "Calculated position (cached for future use)",
-      result,
-    );
-
-    // Cache the result
-    return positionCache.set(cacheKey, result);
+    const limit = Math.min(620, height * 0.78, verticalSpace);
+    const start = limit * anchor;
+    popup.style.width = panelWidth + "px";
+    popup.style.setProperty("--popup-height", limit + "px");
+    popup.style.left = clamp(left, gap, width - gap - panelWidth) + "px";
+    popup.style.top = clamp(top, gap + start, height - gap - limit + start) + "px";
+    popup.style.translate = "0 " + (-100 * anchor) + "%";
+    popup.classList.toggle("popup-above", middle > height / 2);
   }
 
   // Networks known to use black/dark logos that need inversion
@@ -681,45 +589,6 @@ class PopupUtils {
     ];
     return darkNetworks.includes(name.toLowerCase());
   }
-
-  static showPopup(popup, position) {
-    PopupUtils.log("debug", "Showing popup at position", position);
-
-    popup.style.left = `${position.left}px`;
-    popup.style.top = `${position.top}px`;
-
-    // Set vertical position class for transform-origin
-    popup.classList.remove("popup-above", "popup-below");
-    popup.classList.add(`popup-${position.verticalPosition}`);
-
-    popup.classList.add("visible"); // Enable interactions via CSS
-  }
-
-  static hidePopup(popup) {
-    PopupUtils.log("debug", "Hiding popup");
-
-    popup.classList.remove("visible", "content-loaded", "ready"); // Disable interactions and reset expansion state
-    // NOTE: We intentionally do NOT remove 'popup-above' or 'popup-below' here.
-    // Keeping them ensures the exit animation (transform: scale) uses the correct transform-origin
-    // to shrink back towards the poster. They will be reset by the next showPopup call.
-
-    // Reset Oscar animation classes to prevent state pollution
-    const oscarElement = popup.querySelector(".oscar-container");
-    if (oscarElement) {
-      oscarElement.classList.remove("oscar-enter", "oscar-glow");
-    }
-  }
-
-  static isElementInViewport(element) {
-    const rect = element.getBoundingClientRect();
-    return (
-      rect.top >= 0 &&
-      rect.left >= 0 &&
-      rect.bottom <=
-        (window.innerHeight || document.documentElement.clientHeight) &&
-      rect.right <= (window.innerWidth || document.documentElement.clientWidth)
-    );
-  }
 }
 
 // Main hover popup service
@@ -729,23 +598,21 @@ class MetadataHoverPopupService {
     this.metadataStorage = metadataStorage;
     this.idLookup = idLookup;
 
-    // this.observer = null; // Removed in favor of subscription
-    this.popup = null; // Single reusable popup element
-    this.activeContainer = null; // Currently active container
+    this.popup = null;
+    this.activeRequest = null; // A new identity for each visit, even A -> B -> A.
     this.pendingContainer = null; // Next container to show (handles race conditions)
     this.hideTimeout = null; // Single hide timeout
     this.showTimeout = null; // Single show timeout
     this.isInteractingWithPopup = false; // Lock flag to prevent repositioning during interaction
-    // this.processedElements = new WeakSet(); // Removed: No longer needed with Event Delegation
-    this.imageObserver = null; // Lazy loading observer for images
-
-    // Debounce mechanism for enrichment updates (prevents flicker from rapid updates)
-    this.pendingEnrichment = null; // Queued metadata from Jikan/Private API
-    this.enrichmentDebounceTimer = null; // Debounce timer ID
-    this.enrichmentContainer = null; // Container for pending enrichment
+    this.imageObserver = null;
     this.ENRICHMENT_DEBOUNCE_MS = 350; // Debounce delay
 
     // Bind event handlers for proper removal
+    this.boundResize = () => {
+      if (this.isCurrent(this.activeRequest)) {
+        PopupUtils.positionPopup(this.activeContainer.getBoundingClientRect(), this.popup);
+      }
+    };
     this.boundMouseOver = this.handleDelegatedMouseOver.bind(this);
     this.boundMouseOut = this.handleDelegatedMouseOut.bind(this);
 
@@ -758,48 +625,22 @@ class MetadataHoverPopupService {
     // Create lazy loading observer for images
     this.imageObserver = new IntersectionObserver(
       (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            const img = entry.target;
-            const src = img.dataset.src;
-
-            // Set up load handler for smooth fade-in
-            const handleLoad = () => {
-              img.parentElement.classList.add("loaded");
-              img.removeEventListener("load", handleLoad);
-              img.removeEventListener("error", handleError);
-            };
-
-            // Set up error handler for fallback
-            const handleError = () => {
-              img.src = POPUP_CONFIG.defaultAvatarUrl;
-              // Check if default is already loaded
-              if (img.complete) {
-                img.parentElement.classList.add("loaded");
-              } else {
-                img.addEventListener("load", () => {
-                  img.parentElement.classList.add("loaded");
-                });
+        const request = this.activeRequest;
+        if (!this.isCurrent(request)) return;
+        for (const { target: img, isIntersecting } of entries) {
+          if (!isIntersecting || !this.popup.contains(img)) continue;
+          this.imageObserver.unobserve(img);
+          const src = img.dataset.src;
+          if (src !== POPUP_CONFIG.defaultAvatarUrl) {
+            img.addEventListener("error", () => {
+              if (this.isCurrent(request) && this.popup.contains(img)) {
+                img.src = POPUP_CONFIG.defaultAvatarUrl;
               }
-              img.removeEventListener("load", handleLoad);
-              img.removeEventListener("error", handleError);
-            };
-
-            img.addEventListener("load", handleLoad);
-            img.addEventListener("error", handleError);
-
-            // Start loading
-            img.src = src;
-            img.classList.remove("lazy");
-
-            // Handle cached images that load immediately
-            if (img.complete) {
-              img.parentElement.classList.add("loaded");
-            }
-
-            this.imageObserver.unobserve(img);
+            }, { once: true });
           }
-        });
+          img.src = src;
+          img.classList.remove("lazy");
+        }
       },
       { rootMargin: "50px" },
     );
@@ -821,34 +662,27 @@ class MetadataHoverPopupService {
     // Setup delegated event listeners (The "One Eye" Refactor Phase 2)
     this.setupDelegatedListeners();
 
-    // Setup periodic memory cleanup
-    this.setupMemoryCleanup();
-
     PopupUtils.log("info", "Hover popup service started successfully");
   }
 
-  setupMemoryCleanup() {
-    // Periodic cleanup to prevent memory bloat
-    this.cleanupInterval = setInterval(() => {
-      const positionCacheSize = positionCache.cache.size;
-      const contentCacheSize = contentCache.cache.size;
+  get activeContainer() {
+    return this.activeRequest?.container;
+  }
 
-      // Clear caches if they exceed thresholds
-      if (positionCacheSize > 100) {
-        positionCache.clear();
-        PopupUtils.log(
-          "debug",
-          `Cleared position cache (${positionCacheSize} entries) for memory management`,
-        );
-      }
-      if (contentCacheSize > 300) {
-        contentCache.clear();
-        PopupUtils.log(
-          "debug",
-          `Cleared content cache (${contentCacheSize} entries) for memory management`,
-        );
-      }
-    }, 300000); // Check every 5 minutes
+  isCurrent(request) {
+    return (
+      request && this.activeRequest === request &&
+      request.container.isConnected && this.popup?.isConnected
+    );
+  }
+
+  closePopup() {
+    clearTimeout(this.activeRequest?.timer);
+    this.activeRequest = null;
+    this.isInteractingWithPopup = false;
+    this.imageObserver?.disconnect();
+    this.popup?.classList.remove("visible", "content-loaded", "ready");
+    this.popup?.firstElementChild?.replaceChildren();
   }
 
   // Attach event handlers once to the single popup element
@@ -887,8 +721,7 @@ class MetadataHoverPopupService {
         );
         return; // Keep visible
       }
-      PopupUtils.hidePopup(this.popup);
-      this.activeContainer = null;
+      this.closePopup();
       PopupUtils.log("debug", "Popup hidden from popup mouseleave");
     });
 
@@ -942,6 +775,8 @@ class MetadataHoverPopupService {
       "Setting up delegated event listeners on document body",
     );
 
+    window.addEventListener("resize", this.boundResize);
+
     // 1. Delegated MouseOver (Enter)
     document.body.addEventListener("mouseover", this.boundMouseOver);
 
@@ -963,6 +798,7 @@ class MetadataHoverPopupService {
       "info",
       "Removing delegated event listeners from document body",
     );
+    window.removeEventListener("resize", this.boundResize);
     document.body.removeEventListener("mouseover", this.boundMouseOver);
     document.body.removeEventListener("mouseout", this.boundMouseOut);
     document.body.removeEventListener("focusin", this.boundFocusIn);
@@ -1036,6 +872,8 @@ class MetadataHoverPopupService {
           focusedElement.closest("a, div[tabindex]") || focusedElement;
       }
 
+      // Keyboard navigation takes priority over a stationary mouse.
+      if (this.activeContainer !== container) this.isInteractingWithPopup = false;
       this.triggerShowPopup(container);
     }
   }
@@ -1055,7 +893,8 @@ class MetadataHoverPopupService {
   }
 
   triggerShowPopup(container) {
-    // If already showing for this container, ignore
+    clearTimeout(this.hideTimeout);
+    this.hideTimeout = null;
     if (this.activeContainer === container) return;
 
     // If user is currently interacting with popup, don't switch content or reposition
@@ -1069,89 +908,47 @@ class MetadataHoverPopupService {
 
     PopupUtils.log("debug", "Mouse entered poster container", container);
 
-    // Set as pending container (handles race conditions)
+    this.closePopup();
     this.pendingContainer = container;
-
-    // Clear any existing show timeout
-    if (this.showTimeout) {
-      clearTimeout(this.showTimeout);
-      this.showTimeout = null;
-    }
-
-    // Clear any existing hide timeout
-    if (this.hideTimeout) {
-      clearTimeout(this.hideTimeout);
-      this.hideTimeout = null;
-    }
-
-    // Position and show popup after delay, then load content
+    clearTimeout(this.showTimeout);
     this.showTimeout = setTimeout(() => {
-      if (this.pendingContainer === container && !this.isInteractingWithPopup) {
-        const posterRect = container.getBoundingClientRect();
-        const position = PopupUtils.calculatePopupPosition(
-          posterRect,
-          this.popup,
-        );
-        PopupUtils.showPopup(this.popup, position);
+      if (this.pendingContainer !== container || this.isInteractingWithPopup) return;
+      this.showTimeout = null;
+      this.pendingContainer = null;
+      if (!container.isConnected || !this.popup) return;
 
-        // Load metadata and update popup content AFTER positioning
-        this.loadMetadataForPopup(container, this.popup);
-
-        this.activeContainer = container;
-        this.pendingContainer = null;
-        this.showTimeout = null; // Clear the timeout ID
-        PopupUtils.log("debug", "Popup shown and content loaded for container");
-      } else if (this.isInteractingWithPopup) {
-        PopupUtils.log(
-          "debug",
-          "Popup show cancelled - user started interacting with popup",
-        );
-        this.showTimeout = null;
-      }
+      const request = { container };
+      this.activeRequest = request;
+      this.boundResize();
+      this.popup.classList.add("visible");
+      this.loadMetadataForPopup(request);
     }, POPUP_CONFIG.showDelay);
   }
 
   triggerHidePopup() {
-    PopupUtils.log(
-      "debug",
-      "Mouse left poster container, checking if should hide",
-    );
-
-    // Clear show timeout
-    if (this.showTimeout) {
-      clearTimeout(this.showTimeout);
-      this.showTimeout = null;
-    }
-
-    // Clear pending container
+    clearTimeout(this.showTimeout);
+    clearTimeout(this.hideTimeout);
+    this.showTimeout = null;
     this.pendingContainer = null;
-
-    // Hide popup after delay
+    const request = this.activeRequest;
     this.hideTimeout = setTimeout(() => {
-      if (this.activeContainer) {
-        PopupUtils.hidePopup(this.popup);
-        this.activeContainer = null;
-        PopupUtils.log("debug", "Popup hidden");
-      }
+      if (this.activeRequest === request) this.closePopup();
+      this.hideTimeout = null;
     }, POPUP_CONFIG.hideDelay);
   }
 
-  // Method to update popup content (silent update - no fade)
-  updatePopupContent(content, callback = null) {
-    const contentElement = this.popup.querySelector(
-      `.${POPUP_CONFIG.popupContentClass}`,
-    );
-    if (contentElement) {
-      // Use rAF to batch DOM writes and prevent layout thrash
-      requestAnimationFrame(() => {
-        this._applyContent(contentElement, content, callback);
-      });
-    }
+  updatePopupContent(request, content) {
+    requestAnimationFrame(() => {
+      if (!this.isCurrent(request)) return;
+      const contentElement = this.popup.querySelector("." + POPUP_CONFIG.popupContentClass);
+      this._applyContent(request, contentElement, content);
+    });
   }
 
   // Helper to apply content and attach scroll utilities
-  _applyContent(contentElement, content, callback) {
-    // Update content
+  _applyContent(request, contentElement, content) {
+    this.imageObserver.disconnect();
+    contentElement.scrollTop = 0;
     contentElement.innerHTML = content;
 
     // Attach Momentum Scroll (Shared Utility)
@@ -1184,74 +981,34 @@ class MetadataHoverPopupService {
     // Reduced motion, instant loads and interrupted transitions may never fire
     // transitionend. Resolve just this popup's own transition before revealing it.
     const popup = this.popup;
-    const owner = this.activeContainer;
     const expansion = popup.getAnimations().filter((a) => a.transitionProperty === "transform");
     Promise.allSettled(expansion.map((a) => a.finished)).then(() => {
-      if (popup !== this.popup || this.activeContainer !== owner ||
-          !popup.classList.contains("content-loaded")) return;
+      if (!this.isCurrent(request)) return;
       popup.classList.add("ready");
-      if (this.enrichmentContainer === owner && this.pendingEnrichment) {
-        this.scheduleEnrichment();
-      }
+      if (request.pending) this.scheduleEnrichment(request);
     });
-
-    // Execute callback after DOM updates
-    if (callback) {
-      callback();
-    }
   }
 
-  /**
-   * Queue an enrichment update with debouncing
-   * Batches multiple enrichments (Jikan + Private API) into a single update
-   * @param {Object} metadata - Updated metadata from enrichment
-   * @param {HTMLElement} container - The container this update is for
-   */
-  queueEnrichmentUpdate(metadata, container) {
-    // Only accept updates for the currently active container
-    if (container !== this.activeContainer) {
-      PopupUtils.log(
-        "debug",
-        "Ignoring enrichment update for inactive container",
-      );
-      return;
-    }
-
-    this.pendingEnrichment = this.enrichmentContainer === container
-      ? { ...this.pendingEnrichment, ...metadata }
-      : metadata;
-    this.enrichmentContainer = container;
-    if (this.popup?.classList.contains("ready")) this.scheduleEnrichment();
+  queueEnrichmentUpdate(request, metadata) {
+    if (!this.isCurrent(request) || !metadata) return;
+    request.pending = { ...request.pending, ...metadata };
+    if (this.popup.classList.contains("ready")) this.scheduleEnrichment(request);
   }
 
-  scheduleEnrichment() {
-    // Clear existing timer and restart debounce
-    if (this.enrichmentDebounceTimer) {
-      clearTimeout(this.enrichmentDebounceTimer);
-    }
-
-    this.enrichmentDebounceTimer = setTimeout(() => {
-      if (!this.popup?.classList.contains("ready")) return;
-      if (
-        this.pendingEnrichment &&
-        this.enrichmentContainer === this.activeContainer
-      ) {
-        PopupUtils.log("debug", "Applying debounced enrichment update");
-        this.applySurgicalUpdate(this.pendingEnrichment);
-      }
-      // Clear pending state
-      this.pendingEnrichment = null;
-      this.enrichmentContainer = null;
-      this.enrichmentDebounceTimer = null;
+  scheduleEnrichment(request) {
+    clearTimeout(request.timer);
+    request.timer = setTimeout(() => {
+      if (!this.isCurrent(request)) return;
+      this.applySurgicalUpdate(request, request.pending);
+      request.pending = null;
     }, this.ENRICHMENT_DEBOUNCE_MS);
   }
 
   /**
    * Apply surgical DOM updates instead of full innerHTML replacement
    * Preserves existing elements (like loaded photos) and only updates changed sections
-   * @param {Object} metadata - The metadata to render
    */
-  applySurgicalUpdate(metadata) {
+  applySurgicalUpdate(request, metadata) {
     const contentElement = this.popup.querySelector(
       `.${POPUP_CONFIG.popupContentClass}`,
     );
@@ -1283,15 +1040,14 @@ class MetadataHoverPopupService {
     ];
 
     requestAnimationFrame(() => {
+      if (!this.isCurrent(request)) return;
       sections.forEach(({ selector, insertAfter, insertBefore, replace }) => {
         const newSection = tempDiv.querySelector(selector);
         const existingSection = contentElement.querySelector(selector);
 
         if (newSection && !existingSection) {
-          // Section doesn't exist - INSERT with fade-in animation
           // Try insertBefore first (for tagline before ratings), then fallback to insertAfter
           let insertionNode = null;
-          let insertBeforeNode = true;
 
           if (insertBefore) {
             insertionNode = contentElement.querySelector(insertBefore);
@@ -1300,20 +1056,11 @@ class MetadataHoverPopupService {
             const afterNode = contentElement.querySelector(insertAfter);
             if (afterNode) {
               insertionNode = afterNode.nextSibling;
-              insertBeforeNode = true;
             }
           }
 
           if (insertionNode) {
-            // Clone and add fade-in
-            const clone = newSection.cloneNode(true);
-            clone.style.opacity = "0";
-            clone.style.transition = "opacity 0.3s ease-in";
-            insertionNode.parentNode.insertBefore(clone, insertionNode);
-            // Trigger fade-in
-            requestAnimationFrame(() => {
-              clone.style.opacity = "1";
-            });
+            insertionNode.parentNode.insertBefore(newSection, insertionNode);
             PopupUtils.log("debug", `Inserted new section: ${selector}`);
           }
         } else if (newSection && existingSection && replace) {
@@ -1393,181 +1140,45 @@ class MetadataHoverPopupService {
   }
 
   // Load metadata for popup content
-  async loadMetadataForPopup(container, popup) {
+  async loadMetadataForPopup(request) {
+    const catalogItem = request.container._catalogItem;
     try {
-      // Use the stored catalog item for media info extraction
-      const catalogItem = container._catalogItem;
-      if (!catalogItem) {
-        PopupUtils.log(
-          "error",
-          "No catalog item found for container",
-          container,
-        );
-        return;
-      }
-
-      // Extract media info using domProcessor with the correct catalog item
-      const mediaInfo = this.domProcessor.extractMediaInfo("", catalogItem);
+      const mediaInfo = catalogItem && this.domProcessor.extractMediaInfo("", catalogItem);
       if (!mediaInfo) {
-        PopupUtils.log("debug", "No media info extracted from catalog item");
-        this.updatePopupContent(
-          PopupTemplates.createNoDataState("Unknown Title"),
-        );
+        this.updatePopupContent(request, PopupTemplates.createNoDataState("Unknown Title"));
         return;
       }
 
-      PopupUtils.log("debug", "Extracted media info:", mediaInfo);
-
-      // Check database FIRST before showing skeleton (eliminates flash for enriched items)
-      const extractedIds = {
-        imdb: mediaInfo.imdb,
-        tmdb: mediaInfo.tmdb,
-        tvdb: mediaInfo.tvdb,
-        mal: mediaInfo.mal,
-        anilist: mediaInfo.anilist,
-        kitsu: mediaInfo.kitsu,
-      };
-      const existingMetadata = await this.idLookup.findExistingTitle(
-        extractedIds,
-        mediaInfo.title,
-        mediaInfo.type,
+      const { imdb, tmdb, tvdb, mal, anilist, kitsu, title, type } = mediaInfo;
+      let metadata = await this.idLookup.findExistingTitle(
+        { imdb, tmdb, tvdb, mal, anilist, kitsu }, title, type,
       );
+      if (!this.isCurrent(request)) return;
 
-      // Only show skeleton if we have no data or only DOM-level data (no API data yet)
-      if (!existingMetadata || existingMetadata.metaSource === "dom") {
-        const basicContent = this.generateBasicPopupContent(mediaInfo);
-        this.updatePopupContent(basicContent);
+      const isNew = !metadata;
+      if (isNew || metadata.metaSource === "dom") {
+        this.updatePopupContent(request, this.generateBasicPopupContent(mediaInfo));
+        metadata = await this.priorityProcessElement(catalogItem);
+        if (!this.isCurrent(request)) return;
+        if (!metadata || metadata.metaSource === "dom") {
+          this.updatePopupContent(request, PopupTemplates.createNoDataState(title));
+          return;
+        }
       }
 
-      if (!existingMetadata) {
-        // Title not found in database - trigger priority processing to get it immediately
-        PopupUtils.log(
-          "debug",
-          "Title not found in database, triggering priority processing for immediate enrichment",
-        );
-        const priorityData = await this.priorityProcessElement(catalogItem);
-        if (priorityData && priorityData.metaSource !== "dom") {
-          // Success! Show available content (cinemeta, private API, or complete)
-          PopupUtils.log(
-            "debug",
-            "Priority processing successful for new title, showing content",
-          );
-          const content = this.generatePopupContent(priorityData);
-          this.updatePopupContent(content, () =>
-            this.triggerOscarEntranceAnimation(popup),
-          );
-        } else {
-          // Processing returned nothing useful - show no data state
-          PopupUtils.log(
-            "debug",
-            "Priority processing returned no API data for new title",
-          );
-
-          this.updatePopupContent(
-            PopupTemplates.createNoDataState(mediaInfo.title),
-          );
-        }
-      } else if (existingMetadata.metaSource !== "dom") {
-        // API data is available (cinemeta, private, or complete) — show immediately
-        PopupUtils.log("debug", "API metadata available, showing content");
-
-        // Trigger Jikan enrichment in background (for MAL rating)
-        const metadataService = window.MetadataModules?.metadataService;
-        if (metadataService?.triggerLazyJikan) {
-          metadataService
-            .triggerLazyJikan(existingMetadata, true)
-            .then((updated) => {
-              // Queue update with debouncing - will batch with Private API if both complete
-              if (updated) {
-                this.queueEnrichmentUpdate(updated, container);
-              }
-            })
-            .catch(() => {
-              /* Silent fail - Jikan is optional */
-            });
-        }
-
-        // Trigger private API enrichment in background (for multi-source ratings, cast photos)
-        if (metadataService?.triggerLazyPrivateEnrichment) {
-          metadataService
-            .triggerLazyPrivateEnrichment(existingMetadata, true)
-            .then((updated) => {
-              // Queue update with debouncing - will batch with Jikan if both complete
-              if (updated) {
-                this.queueEnrichmentUpdate(updated, container);
-              }
-            })
-            .catch(() => {
-              /* Silent fail - private APIs are optional */
-            });
-        }
-
-        const content = this.generatePopupContent(existingMetadata);
-        this.updatePopupContent(content, () =>
-          this.triggerOscarEntranceAnimation(popup),
-        );
-      } else {
-        // Title exists but metadata incomplete - trigger priority processing
-        PopupUtils.log(
-          "debug",
-          "Incomplete metadata found, triggering priority processing",
-        );
-        const priorityData = await this.priorityProcessElement(catalogItem);
-        if (priorityData && priorityData.metaSource !== "dom") {
-          // Success! Show available content
-          PopupUtils.log(
-            "debug",
-            "Priority processing successful, showing content",
-          );
-
-          // Trigger Lazy Jikan for newly prioritized items too
-          const metadataService2 = window.MetadataModules?.metadataService;
-          if (metadataService2?.triggerLazyJikan) {
-            metadataService2
-              .triggerLazyJikan(priorityData, true)
-              .then((updated) => {
-                if (updated) {
-                  this.queueEnrichmentUpdate(updated, container);
-                }
-              })
-              .catch(() => {
-                /* Silent fail - Jikan is optional */
-              });
-          }
-
-          // Trigger private API enrichment in background (detached)
-          if (metadataService2?.triggerLazyPrivateEnrichment) {
-            metadataService2
-              .triggerLazyPrivateEnrichment(priorityData, true)
-              .then((updated) => {
-                if (updated) {
-                  this.queueEnrichmentUpdate(updated, container);
-                }
-              })
-              .catch(() => {});
-          }
-
-          const content = this.generatePopupContent(priorityData);
-          this.updatePopupContent(content, () =>
-            this.triggerOscarEntranceAnimation(popup),
-          );
-        } else {
-          // Processing didn't complete - keep basic content, background will eventually complete
-          PopupUtils.log(
-            "debug",
-            "Priority processing incomplete, keeping basic content for background completion",
-          );
-          this.updatePopupContent(
-            PopupTemplates.createNoDataState(mediaInfo.title),
-          );
-        }
+      this.updatePopupContent(request, this.generatePopupContent(metadata));
+      if (isNew) return; // First-time processing already requests enrichment.
+      const service = window.MetadataModules?.metadataService;
+      for (const method of ["triggerLazyJikan", "triggerLazyPrivateEnrichment"]) {
+        if (!service?.[method]) continue;
+        service[method](metadata, true)
+          .then((updated) => this.queueEnrichmentUpdate(request, updated))
+          .catch(() => {}); // Optional enrichment may be unavailable.
       }
     } catch (error) {
+      if (!this.isCurrent(request)) return;
       PopupUtils.log("error", "Failed to load metadata for popup:", error);
-
-      this.updatePopupContent(
-        PopupTemplates.createNoDataState("Unknown Title"),
-      );
+      this.updatePopupContent(request, PopupTemplates.createNoDataState("Unknown Title"));
     }
   }
 
@@ -1664,19 +1275,12 @@ class MetadataHoverPopupService {
 
     PopupUtils.log("info", `Person clicked: ${personName} (${personRole})`);
 
-    // Add visual feedback
-    personItem.classList.add("clicked");
-    setTimeout(() => {
-      personItem.classList.remove("clicked");
-    }, 200);
-
     // Navigate to Stremio search for this person
     const searchUrl = `#/search?search=${encodeURIComponent(personName)}`;
     window.location.href = searchUrl;
 
     // Hide popup immediately after navigation
-    PopupUtils.hidePopup(this.popup);
-    this.activeContainer = null;
+    this.closePopup();
   }
 
   // Handle genre click events
@@ -1688,12 +1292,6 @@ class MetadataHoverPopupService {
     const type = genreBadge.dataset.type;
 
     PopupUtils.log("info", `Genre clicked: ${genre} (${type})`);
-
-    // Add visual feedback
-    genreBadge.classList.add("clicked");
-    setTimeout(() => {
-      genreBadge.classList.remove("clicked");
-    }, 200);
 
     // Standard Cinemeta Genres (Safe for Discover)
     // These keys map to what the official router expects
@@ -1742,32 +1340,7 @@ class MetadataHoverPopupService {
     }
 
     // Hide popup immediately after navigation
-    PopupUtils.hidePopup(this.popup);
-    this.activeContainer = null;
-  }
-
-  // Trigger Oscar entrance animation after popup is fully visible
-  triggerOscarEntranceAnimation(popup) {
-    const oscarElement = popup.querySelector(".oscar-container");
-    if (oscarElement) {
-      // Wait for popup to be fully visible before starting Oscar animation
-      // This creates the "reveal sequence": popup → content → Oscar bonus
-      setTimeout(() => {
-        requestAnimationFrame(() => {
-          oscarElement.classList.add("oscar-enter");
-          PopupUtils.log(
-            "debug",
-            "Oscar entrance animation triggered after popup reveal",
-          );
-
-          // Add pulsing glow effect after entrance animation completes
-          setTimeout(() => {
-            oscarElement.classList.add("oscar-glow");
-            PopupUtils.log("debug", "Oscar glow effect activated");
-          }, 0);
-        });
-      }, 500);
-    }
+    this.closePopup();
   }
 
   // Cleanup method
@@ -1786,15 +1359,7 @@ class MetadataHoverPopupService {
       this.showTimeout = null;
     }
 
-    // Clear cleanup interval
-    if (this.cleanupInterval) {
-      clearInterval(this.cleanupInterval);
-      this.cleanupInterval = null;
-    }
-
-    clearTimeout(this.enrichmentDebounceTimer);
-    this.pendingEnrichment = null;
-    this.enrichmentContainer = null;
+    this.closePopup();
 
     // Remove single popup
     if (this.popup && this.popup.parentNode) {
@@ -1802,26 +1367,13 @@ class MetadataHoverPopupService {
       this.popup = null;
     }
 
-    // Reset state
-    this.activeContainer = null;
     this.pendingContainer = null;
-    this.isInteractingWithPopup = false;
-
-    // Disconnect observers
-    // if (this.observer) {
-    //     this.observer.disconnect();
-    //     this.observer = null;
-    // }
-    if (this.imageObserver) {
-      this.imageObserver.disconnect();
-      this.imageObserver = null;
-    }
+    this.imageObserver = null;
 
     // Remove delegated listeners
     this.teardownDelegatedListeners();
 
     // Clear memoization caches
-    positionCache.clear();
     contentCache.clear();
 
     PopupUtils.log("info", "Hover popup service destroyed");

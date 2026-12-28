@@ -1,12 +1,13 @@
-/* JS measures the element before it supplies the metadata. Reserve the largest
-   possible height during measurement so long casts stay inside the viewport. */
+/* JS places the panel using the space around the poster. Let the content
+   determine its height up to that limit, including after late enrichments. */
 .metadata-hover-popup {
     --popup-height: min(620px, 78vh);
+    box-sizing: border-box;
     position: fixed;
     z-index: 10000;
     width: min(420px, calc(100vw - 24px));
-    height: var(--popup-height);
     max-height: var(--popup-height);
+    overflow-wrap: anywhere;
     background: var(--kai-surface);
     color: var(--kai-text);
     border: 1px solid #ffffff26;
@@ -23,23 +24,32 @@
     transform: translateY(-5px);
 }
 
-.metadata-hover-popup.visible {
-    visibility: visible;
-}
-
 .metadata-hover-popup.visible.content-loaded {
+    visibility: visible;
     opacity: 1;
-    height: auto;
     transform: none;
     pointer-events: auto;
 }
 
 .metadata-hover-popup-content {
+    box-sizing: border-box;
+    position: relative;
     max-height: calc(var(--popup-height) - 2px);
-    padding: 20px;
+    padding: clamp(12px, 2vw, 20px);
     overflow: hidden auto;
     overscroll-behavior: contain;
     line-height: 1.45;
+}
+
+@media (max-height: 500px), (max-width: 640px) {
+    .metadata-hover-popup-content {
+        padding-block: 10px;
+    }
+
+    .metadata-hover-popup .metadata-popup-title-main,
+    .metadata-hover-popup .metadata-popup-title-main > span {
+        font-size: 18px;
+    }
 }
 
 .metadata-popup-no-data-container {
@@ -241,7 +251,7 @@ button.metadata-popup-rating-item,
     background: color-mix(in srgb, var(--kai-accent) 10%, transparent);
 }
 
-.metadata-popup-genre-badge:is(:hover, .clicked),
+.metadata-popup-genre-badge:is(:hover, :active),
 .metadata-popup-rating-item:is(button):hover {
     color: var(--kai-accent);
     background: #ffffff1c;
@@ -251,7 +261,7 @@ button.metadata-popup-rating-item,
     color: var(--kai-muted);
     line-height: 1.55;
     font-size: max(14px, 0.95rem);
-    text-wrap: pretty;
+    text-wrap: wrap;
 }
 
 .metadata-popup-persons-grid {
@@ -269,7 +279,7 @@ button.metadata-popup-rating-item,
     cursor: pointer;
 }
 
-.metadata-popup-person-item:is(:hover, .clicked) {
+.metadata-popup-person-item:is(:hover, :active) {
     background: #ffffff14;
 }
 

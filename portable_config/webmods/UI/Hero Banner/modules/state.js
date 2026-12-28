@@ -14,6 +14,7 @@ console.log(`[Hero Plugin] Loaded saved catalog preference: ${savedCatalog}`);
  */
 window.HeroPlugin.State = {
     heroTitles: [],
+    queuedTitles: null,
     currentIndex: 0,
     autoRotateInterval: null,
     backgroundRefreshInterval: null,

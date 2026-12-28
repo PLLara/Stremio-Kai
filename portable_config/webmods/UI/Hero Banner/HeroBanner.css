@@ -1,13 +1,15 @@
 /* The feature shares the board's scroll surface and the app's top/side guides. */
 .hero-container {
   --hero-space: clamp(10px, 1.5vh, 19px);
-  --hero-copy-size: clamp(16px, 1.14vw, 22px);
+  --hero-copy-size: clamp(16px, min(1.14vw, 2vh), 22px);
   position: relative;
   isolation: isolate;
   display: flex;
-  align-items: center;
-  min-height: clamp(304px, 44vh, 660px);
-  padding: clamp(24px, 4vh, 60px) var(--kai-gutter, 4.6vw) clamp(35px, 5vh, 76px);
+  /* The CTA, carousel and following shelf share one stable baseline. Optional
+     metadata fills upwards, without a blank paragraph on sparse entries. */
+  align-items: flex-end;
+  min-height: clamp(320px, 46vh, 690px);
+  padding: 16px var(--kai-gutter, 4.6vw) clamp(34px, 5.8vh, 86px);
   color: var(--kai-text, #f7f6f2);
   background-color: var(--kai-bg, #0b0d10);
   overflow: hidden;
@@ -51,6 +53,10 @@
   overflow: visible;
 }
 
+.hero-overlay:has(.hero-overlay-description:empty):has(.hero-tags-track:empty) {
+  --hero-space: clamp(16px, 2.4vh, 32px);
+}
+
 .hero-logo-container {
   width: 100%;
   font: italic 400 clamp(48px, min(6vw, 10vh), 118px)/1.1 var(--kai-title, Georgia, serif);
@@ -64,8 +70,10 @@
   padding-right: 0.1em;
 }
 
-.hero-logo-container.long-title {
-  font-size: clamp(34px, min(4vw, 6.8vh), 76px);
+/* A two-line name must fit even in all caps, before the artwork loads. */
+.hero-logo-container.long-title,
+.hero-overlay:has(.hero-overlay-description:not(:empty)) .hero-logo-container {
+  font-size: clamp(33px, min(4vw, 5.8vh), 76px);
 }
 
 .hero-overlay-image {
@@ -95,7 +103,7 @@
 .hero-rating-item,
 .hero-rating-item span {
   flex: none;
-  font-size: clamp(14px, 1vw, 19px);
+  font-size: clamp(14px, min(1vw, 1.75vh), 19px);
   font-weight: 500;
   line-height: 1.45;
 }
@@ -208,8 +216,9 @@
   align-items: center;
   justify-content: center;
   gap: 0.6em;
-  padding-inline: clamp(18px, 1.55vw, 32px);
-  min-height: clamp(44px, 3.05vw, 60px);
+  width: 11em;
+  padding-inline: 12px;
+  min-height: clamp(44px, min(3.05vw, 5vh), 60px);
   font-size: var(--hero-copy-size);
   border-radius: 8px;
   transition: background-color 130ms ease-out, color 130ms ease-out;
@@ -352,8 +361,8 @@
   accent-color: var(--kai-accent, #ffc45c);
 }
 
-@media (max-height: 720px) {
-  .hero-container { --hero-space: 9px; padding-block: 21px 26px; }
+@media (max-height: 880px) {
+  .hero-container { --hero-space: 9px; padding-block: 16px 30px; }
   .hero-overlay-description { -webkit-line-clamp: 2; }
 }
 
@@ -364,11 +373,14 @@
       linear-gradient(to top, var(--kai-bg, #0b0d10), transparent 38%),
       linear-gradient(90deg, var(--kai-bg, #0b0d10) 16%, rgb(11 13 16 / 72%) 48%, transparent 90%);
   }
-  .hero-overlay-actions button { padding-inline: 14px; }
 }
 
 @media (max-width: 740px) {
-  .hero-container { padding-bottom: 58px; }
+  .hero-container {
+    --hero-space: 9px;
+    min-height: clamp(376px, 48vh, 640px);
+    padding-block: 50px 58px;
+  }
   .hero-overlay { width: min(80vw, 440px); }
   .hero-image { width: 100%; opacity: 0.62; }
   .hero-controls { right: auto; left: var(--kai-gutter, 4.6vw); bottom: 8px; }
@@ -377,9 +389,13 @@
 }
 
 @media (max-width: 510px) {
-  .hero-container { padding-top: 58px; }
   .hero-overlay { width: 100%; }
-  .hero-overlay-actions button { font-size: 14px; padding-inline: 12px; }
+  .hero-overlay-actions { width: 100%; }
+  .hero-overlay-actions button {
+    font-size: 14px;
+    width: min(11em, calc((100% - 10px) / 2));
+    padding-inline: 4px;
+  }
   .hero-overlay-actions .hero-catalog-btn svg { display: none; }
   .hero-controls button { width: 32px; height: 32px; }
 }
