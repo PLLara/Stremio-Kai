@@ -76,6 +76,14 @@ def scenario(page, scripts, shell, case):
     if case == "geometry":
         assert page.evaluate("calls") == []
         geometry(page)
+        for background in ("https://kai.invalid/broken", None):
+            page.evaluate("""url => HeroPlugin.UI.updateHeroContent(
+                {...fixtureTitles[0], background:url}, false)""", background)
+            page.wait_for_function("heroImage.hidden && heroImage.complete")
+            assert page.evaluate("""getComputedStyle(document.querySelector('.hero-container'),
+                '::after').backgroundImage.includes('data:image/svg+xml')""")
+            page.evaluate("HeroPlugin.UI.updateHeroContent(fixtureTitles[1], false)")
+            page.wait_for_function("!heroImage.hidden && heroImage.naturalWidth > 0")
         return
 
     assert page.evaluate("calls") == ["anime" if case.startswith("anime") else "movies"]

@@ -355,8 +355,16 @@ window.HeroPlugin = window.HeroPlugin || {};
       if (!root?.isConnected || !title) return;
       const info = details(title);
       const image = root.querySelector("#heroImage");
-      image.hidden = !title.background;
-      if (title.background) image.src = title.background;
+      // Never leave a broken image or the preceding film's artwork under a new title.
+      if (!title.background || image.getAttribute("src") !== title.background) {
+        image.hidden = true;
+        image.onload = () => { image.hidden = !image.naturalWidth; };
+        image.onerror = () => { image.hidden = true; };
+        if (title.background) image.src = title.background;
+        else image.removeAttribute("src");
+      } else if (image.complete) {
+        image.hidden = !image.naturalWidth;
+      }
       const heading = root.querySelector("#heroLogo");
       heading.pendingLogo = null;
       renderLogo(heading, title, info.name);

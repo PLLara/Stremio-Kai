@@ -20,6 +20,33 @@
   display: none;
 }
 
+/* A quiet cinema ident while artwork is unavailable. Reuse the header mark. */
+.hero-container:has(> .hero-image[hidden]) {
+  background:
+    radial-gradient(ellipse 33% 85% at 74% 47%, #91633a55, transparent),
+    linear-gradient(153deg, transparent 52%, #ffbe5726 52.1%, transparent 72%),
+    linear-gradient(27deg, transparent 51%, #ffbd5812 51.1%, transparent 71%),
+    var(--kai-bg, #0b0d10);
+}
+
+.hero-container:has(> .hero-image[hidden])::after {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  pointer-events: none;
+  width: min(19vw, 52%);
+  aspect-ratio: 40 / 34;
+  right: 16%;
+  top: 45%;
+  transform: translateY(-50%);
+  background: var(--kai-mark) center / contain no-repeat;
+  opacity: .58;
+}
+
+@media (max-width: 740px) {
+  .hero-container:has(> .hero-image[hidden])::after { opacity: .12; right: 5%; }
+}
+
 .hero-image {
   position: absolute;
   inset: 0 0 0 auto;
