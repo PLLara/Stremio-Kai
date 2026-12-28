@@ -10,12 +10,10 @@
 
   const CONFIG = {
     TARGET_ROUTE: "#/settings",
-    OBSERVER_TIMEOUT_MS: 10000,
     KEYS: {
       MOVIE: "hero-movie-source-index",
       SERIES: "hero-series-source-index",
     },
-    SECTION_TITLE: "Hero Banner",
     SECTION_INDEX: 3, // 4th position (0-indexed)
   };
 
@@ -24,13 +22,21 @@
     observer: null,
   };
 
-  const getSources = () => {
-    return (
-      window.HeroPlugin &&
-      window.HeroPlugin.Config &&
-      window.HeroPlugin.Config.SOURCES
-    );
+  // Source names and array indices are used by Config and catalog-service.
+  // Only translate display labels, including the closed dropdown's value.
+  const translatedNames = {
+    None: "Nenhum",
+    Custom: "Personalizado",
+    "Snoak's Latest Digital Releases": "Snoak · lançamentos digitais",
+    "Snoak's Trending": "Snoak · em alta",
+    "Snoak's Trakt Trending": "Snoak · em alta no Trakt",
+    "Snoak's Latest": "Snoak · novidades",
+    "Cinemeta's Popular": "Cinemeta · populares",
+    "Cinemeta's Featured": "Cinemeta · destaques",
   };
+  let portuguese = false;
+  const text = (en, pt) => portuguese ? pt : en;
+  const sourceLabel = source => text(source.name, translatedNames[source.name] || source.name);
 
   const UIManager = {
     buildIconSvg() {
@@ -52,12 +58,12 @@
         if (index === currentIndex) option.classList.add("selected");
 
         option.tabIndex = 0;
-        option.title = source.name;
+        option.title = sourceLabel(source);
         option.setAttribute("data-value", index);
 
         const label = document.createElement("div");
         label.className = "label-AR_l8";
-        label.textContent = source.name;
+        label.textContent = option.title;
         option.appendChild(label);
 
         if (index === currentIndex) {
@@ -116,7 +122,8 @@
       // Dropdown Label
       const valueLabel = document.createElement("div");
       valueLabel.className = "label-AR_l8";
-      valueLabel.textContent = currentSource.name;
+      valueLabel.textContent = sourceLabel(currentSource);
+      dropdownContainer.title = valueLabel.textContent;
       dropdownContainer.appendChild(valueLabel);
 
       // Icon
@@ -144,7 +151,7 @@
 
       const inputLabel = document.createElement("div");
       inputLabel.classList.add("label-FFamJ");
-      inputLabel.textContent = "Custom URL";
+      inputLabel.textContent = text("Custom URL", "URL personalizada");
       inputNameContainer.appendChild(inputLabel);
       inputRow.appendChild(inputNameContainer);
 
@@ -156,6 +163,7 @@
       input.className = "kai-settings-input"; // Consistent with api-keys.js
       input.type = "text";
       input.placeholder = "https://example.com/catalog.json";
+      input.setAttribute("aria-label", labelText + " • " + inputLabel.textContent);
       input.value = localStorage.getItem(customStorageKey) || "";
 
       input.addEventListener("input", (e) => {
@@ -167,7 +175,6 @@
           val += "/json";
           e.target.value = val;
           localStorage.setItem(customStorageKey, val);
-          console.log("[API Selector] Auto-normalized MDBList URL:", val);
         }
       });
       input.addEventListener("click", (e) => e.stopPropagation());
@@ -187,7 +194,8 @@
       // 3. MENU INTERACTION
       const menu = this.buildMenu(sources, currentIndex, (selectedIndex) => {
         localStorage.setItem(storageKey, selectedIndex);
-        valueLabel.textContent = sources[selectedIndex].name;
+        valueLabel.textContent = sourceLabel(sources[selectedIndex]);
+        dropdownContainer.title = valueLabel.textContent;
 
         // Update Vis
         const options = menu.querySelectorAll(".option-container-mO9yW");
@@ -248,20 +256,25 @@
 
       const iconSvg = `<svg class="kai-note-icon" viewBox="0 0 24 24" fill="none"><path d="M12 16V12M12 8H12.01M7.8 21H16.2C17.8802 21 18.7202 21 19.362 20.673C19.9265 20.3854 20.3854 19.9265 20.673 19.362C21 18.7202 21 17.8802 21 16.2V7.8C21 6.11984 21 5.27976 20.673 4.63803C20.3854 4.07354 19.9265 3.6146 19.362 3.32698C18.7202 3 17.8802 3 16.2 3H7.8C6.11984 3 5.27976 3 4.63803 3.32698C4.07354 3.6146 3.6146 4.07354 3.32698 4.63803C3 5.27976 3 6.11984 3 7.8V16.2C3 17.8802 3 18.7202 3.32698 19.362C3.6146 19.9265 4.07354 20.3854 4.63803 20.673C5.27976 21 6.11984 21 7.8 21Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-      warning.innerHTML = `${iconSvg} <span><strong>Note:</strong> Choosing 'None' for both catalogs will fully disable the Hero Banner and restore Stremio’s default layout.</span>`;
+      const note = text(
+        "Select “None” for both catalogs to hide the Hero Banner. Reload to apply changes.",
+        "Escolha “Nenhum” nos dois catálogos para ocultar os destaques. Recarregue para aplicar as mudanças.",
+      );
+      warning.innerHTML = `${iconSvg} <span>${note}</span>`;
       footer.appendChild(warning);
 
       // Reload Button (Right)
-      const reloadButton = document.createElement("div");
+      const reloadButton = document.createElement("button");
+      reloadButton.type = "button";
       reloadButton.className =
         "reload-rrVYe button-container-zVLH6 reload-button";
       reloadButton.tabIndex = 0;
-      reloadButton.title = "Reload Cache";
+      reloadButton.title = text("Reload Cache", "Atualizar o catálogo e recarregar o app");
 
       // SVG Icon
       reloadButton.innerHTML = `
                 <svg class="icon-FpW91" viewBox="0 0 512 512"><path d="m114.39 169.44 18.88-21.96a171.1 171.1 0 0 1 56.64-39.35 171.2 171.2 0 0 1 67.55-13.81c94.78 0 171.69 76.91 171.69 171.7 0 94.78-76.91 171.69-171.69 171.69-35.52 0-70.14-11.02-99.15-31.51a171.75 171.75 0 0 1-62.76-82.94" style="stroke: currentcolor; stroke-linecap: round; stroke-miterlimit: 10; stroke-width: 34; fill: none;"></path><path d="M57.16 124.22v98.88c0 1.87.36 3.73 1.08 5.47.73 1.74 1.78 3.31 3.1 4.64 1.34 1.32 2.91 2.39 4.66 3.09 1.72.73 3.58 1.1 5.47 1.1h98.87c2.83 0 5.6-.84 7.96-2.4a14.43 14.43 0 0 0 5.28-6.43c1.08-2.62 1.35-5.49.81-8.27-.55-2.78-1.93-5.32-3.92-7.33L81.58 114.1c-2.01-2-4.55-3.38-7.33-3.93-2.78-.54-5.65-.27-8.27.81a14.3 14.3 0 0 0-6.42 5.27 14.24 14.24 0 0 0-2.4 7.97" style="fill: currentcolor;"></path></svg>
-                <div class="label-dEugA">Reload</div>
+                <div class="label-dEugA">${text("Reload", "Recarregar")}</div>
             `;
 
       reloadButton.addEventListener("click", (e) => {
@@ -281,29 +294,32 @@
     },
 
     injectSection(sources) {
-      // Check if already injected
-      if (document.querySelector(".hero-banner-settings-section")) return true;
-
       const sectionsContainer = document.querySelector(
         ".sections-container-EUKAe",
       );
       if (!sectionsContainer) return false;
+      const labels = sectionsContainer.querySelectorAll(".option-name-container-exGMI > .label-FFamJ");
+      portuguese = Array.from(labels).some(el => el.textContent.trim() === "Idioma da interface");
+      const locale = text("en", "pt-BR");
+      const previous = sectionsContainer.querySelector(".hero-banner-settings-section");
+      if (previous?.lang === locale) return true;
 
       // Create Section
       const section = document.createElement("div");
+      section.lang = locale;
       section.className =
         "section-container-twzKQ hero-banner-settings-section animation-fade-in";
 
       // Title
       const title = document.createElement("div");
       title.className = "section-title-Nt71Z";
-      title.textContent = CONFIG.SECTION_TITLE;
+      title.textContent = text("Hero Banner", "Destaques da página inicial");
       section.appendChild(title);
 
       // Build Options
       const movieOption = this.buildOption(
         "movie",
-        "Movie Catalog",
+        text("Movie Catalog", "Catálogo de filmes"),
         CONFIG.KEYS.MOVIE,
         sources.MOVIES,
       );
@@ -311,7 +327,7 @@
 
       const seriesOption = this.buildOption(
         "series",
-        "Series Catalog",
+        text("Series Catalog", "Catálogo de séries"),
         CONFIG.KEYS.SERIES,
         sources.SERIES,
       );
@@ -323,18 +339,13 @@
 
       // Insert at correct index
       const children = Array.from(sectionsContainer.children);
-      if (children.length >= CONFIG.SECTION_INDEX) {
+      if (previous) {
+        previous.replaceWith(section);
+      } else if (children.length >= CONFIG.SECTION_INDEX) {
         sectionsContainer.insertBefore(section, children[CONFIG.SECTION_INDEX]);
       } else {
         sectionsContainer.appendChild(section);
       }
-
-      // Close dropdowns on outside click
-      document.addEventListener("click", (e) => {
-        if (!e.target.closest(".multiselect-container-w0c9l")) {
-          this.closeAllDropdowns(null);
-        }
-      });
 
       return true;
     },
@@ -350,6 +361,7 @@
     },
 
     waitForConfig() {
+      if (!state.isInitialized) return;
       if (
         window.HeroPlugin &&
         window.HeroPlugin.Config &&
@@ -357,9 +369,8 @@
       ) {
         // If previously injected options exist (from route switch), they might be gone from DOM
         // so we always try to inject.
-        if (!UIManager.injectSection(window.HeroPlugin.Config.SOURCES)) {
-          this.startObserver();
-        }
+        UIManager.injectSection(window.HeroPlugin.Config.SOURCES);
+        this.startObserver();
       } else {
         setTimeout(() => this.waitForConfig(), 100);
       }
@@ -368,17 +379,17 @@
     startObserver() {
       if (state.observer) return;
 
-      state.observer = new MutationObserver((mutations) => {
-        if (UIManager.injectSection(window.HeroPlugin.Config.SOURCES)) {
-          this.stopObserver();
-        }
+      // React can switch the interface language without a hash change.
+      state.observer = new MutationObserver(() => {
+        clearTimeout(state.refreshTimer);
+        state.refreshTimer = setTimeout(() => UIManager.injectSection(window.HeroPlugin.Config.SOURCES), 50);
       });
 
-      state.observer.observe(document.body, { childList: true, subtree: true });
-      setTimeout(() => this.stopObserver(), CONFIG.OBSERVER_TIMEOUT_MS);
+      state.observer.observe(document.body, { childList: true, characterData: true, subtree: true });
     },
 
     stopObserver() {
+      clearTimeout(state.refreshTimer);
       if (state.observer) {
         state.observer.disconnect();
         state.observer = null;
@@ -395,6 +406,11 @@
     start() {
       this.checkRoute();
       window.addEventListener("hashchange", () => this.checkRoute());
+      document.addEventListener("click", (e) => {
+        if (state.isInitialized && !e.target.closest(".multiselect-container-w0c9l")) {
+          UIManager.closeAllDropdowns(null);
+        }
+      });
     },
 
     checkRoute() {

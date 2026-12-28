@@ -50,7 +50,7 @@ window.HeroPlugin = window.HeroPlugin || {};
   // All media-specific text and attributes are assigned through DOM properties.
   const markup = `
     <section class="hero-container" aria-roledescription="carrossel" aria-label="Destaques">
-      <img alt="" class="hero-image" id="heroImage" decoding="async" fetchpriority="high">
+      <img alt="" class="hero-image" id="heroImage" decoding="async">
       <div class="hero-overlay">
         <h1 class="hero-logo-container" id="heroLogo"></h1>
         <div class="hero-meta-row" id="heroMetaRow"></div>

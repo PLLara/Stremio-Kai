@@ -229,13 +229,12 @@
   // SettingsUIManager - Handles injecting options into Stremio Settings UI
   const SettingsUIManager = {
     findAdvancedCategory() {
-      const labels = Array.from(document.querySelectorAll(".label-FFamJ"));
-      for (const label of labels) {
-        if (label.textContent.trim() === "Advanced") {
-          return label.closest(".section-category-container-EOuS0");
-        }
-      }
-      return null;
+      const categories = document.querySelectorAll(
+        ".settings-content-lLXmk .section-category-container-EOuS0",
+      );
+      return Array.from(categories).find((el) =>
+        ["Advanced", "Avançado"].includes(el.textContent.trim()),
+      );
     },
 
     createToggleOption(label, isChecked, onChange) {
@@ -252,13 +251,16 @@
 
       nameContainer.appendChild(labelEl);
 
-      const toggleContainer = document.createElement("div");
-      toggleContainer.tabIndex = -1;
+      const toggleContainer = document.createElement("button");
+      toggleContainer.type = "button";
+      toggleContainer.setAttribute("role", "switch");
+      toggleContainer.setAttribute("aria-label", label);
+      toggleContainer.setAttribute("aria-checked", String(isChecked));
       toggleContainer.className = `option-input-container-NPgpT toggle-container-lZfHP button-container-zVLH6${
         isChecked ? " checked" : ""
       }`;
 
-      const toggle = document.createElement("div");
+      const toggle = document.createElement("span");
       toggle.className = "toggle-toOWM";
       toggleContainer.appendChild(toggle);
 
@@ -280,6 +282,7 @@
         );
         if (input) {
           input.classList.toggle("checked", state.isEnabled);
+          input.setAttribute("aria-checked", String(state.isEnabled));
         }
       }
       if (state.formatToggleContainer) {
@@ -288,18 +291,28 @@
         );
         if (input) {
           input.classList.toggle("checked", state.use24Hour);
+          input.setAttribute("aria-checked", String(state.use24Hour));
         }
       }
     },
 
     inject() {
-      if (document.querySelector(".player-clock-settings-option")) return true;
-
       const advancedCategory = this.findAdvancedCategory();
-      if (!advancedCategory || !advancedCategory.parentNode) return false;
+      if (!advancedCategory?.parentNode) return false;
+      const parent = advancedCategory.parentNode;
+      const existing = parent.querySelectorAll(".player-clock-settings-option");
+      if (existing.length === 2) {
+        [state.enabledToggleContainer, state.formatToggleContainer] = existing;
+        this.updateVisualState();
+        return true;
+      }
+      existing.forEach((el) => el.remove());
 
+      const labels = () => advancedCategory.textContent.trim() === "Avançado"
+        ? ["Mostrar relógio e horário de término", "Usar formato de 24 horas"]
+        : ["Show Playback Clock & ETA", "Use 24-Hour Time Format"];
       const enabledOption = this.createToggleOption(
-        "Show Playback Clock & ETA",
+        labels()[0],
         state.isEnabled,
         () => {
           state.isEnabled = !state.isEnabled;
@@ -320,7 +333,7 @@
       );
 
       const formatOption = this.createToggleOption(
-        "Use 24-Hour Time Format",
+        labels()[1],
         state.use24Hour,
         () => {
           state.use24Hour = !state.use24Hour;
@@ -338,7 +351,14 @@
       state.enabledToggleContainer = enabledOption;
       state.formatToggleContainer = formatOption;
 
-      const parent = advancedCategory.parentNode;
+      new MutationObserver(() => {
+        const names = labels();
+        [enabledOption, formatOption].forEach((option, index) => {
+          option.querySelector(".label-FFamJ").textContent = names[index];
+          option.querySelector("button").setAttribute("aria-label", names[index]);
+        });
+      }).observe(advancedCategory, { childList: true, characterData: true, subtree: true });
+
       let nextSibling = advancedCategory.nextSibling;
       while (nextSibling) {
         if (
@@ -385,7 +405,7 @@
 
         debounceTimer = setTimeout(() => {
           debounceTimer = null;
-          if (SettingsUIManager.inject()) {
+          if (state.settingsInitialized && SettingsUIManager.inject()) {
             this.stopObserver();
           }
         }, 50);

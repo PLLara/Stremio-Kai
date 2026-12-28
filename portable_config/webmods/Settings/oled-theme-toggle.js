@@ -71,10 +71,13 @@
   };
 
   const UIManager = {
-    findOptionByLabel(labelText) {
-      const labels = Array.from(document.querySelectorAll(".label-FFamJ"));
-      const label = labels.find((el) => el.textContent.trim() === labelText);
-      return label ? label.closest(".option-container-EGlcv") : null;
+    findLanguageLabel() {
+      const labels = document.querySelectorAll(
+        ".settings-content-lLXmk .option-name-container-exGMI > .label-FFamJ",
+      );
+      return Array.from(labels).find((el) =>
+        ["UI Language", "Idioma da interface"].includes(el.textContent.trim()),
+      );
     },
 
     createToggleOption(label, isChecked, onChange) {
@@ -90,13 +93,16 @@
 
       nameContainer.appendChild(labelEl);
 
-      const toggleContainer = document.createElement("div");
-      toggleContainer.tabIndex = -1;
+      const toggleContainer = document.createElement("button");
+      toggleContainer.type = "button";
+      toggleContainer.setAttribute("role", "switch");
+      toggleContainer.setAttribute("aria-label", label);
+      toggleContainer.setAttribute("aria-checked", String(isChecked));
       toggleContainer.className = `option-input-container-NPgpT toggle-container-lZfHP button-container-zVLH6${
         isChecked ? " checked" : ""
       }`;
 
-      const toggle = document.createElement("div");
+      const toggle = document.createElement("span");
       toggle.className = "toggle-toOWM";
       toggleContainer.appendChild(toggle);
 
@@ -118,31 +124,39 @@
         ".toggle-container-lZfHP",
       );
       if (inputContainer) {
-        if (state.isOledMode) {
-          inputContainer.classList.add("checked");
-        } else {
-          inputContainer.classList.remove("checked");
-        }
+        inputContainer.classList.toggle("checked", state.isOledMode);
+        inputContainer.setAttribute("aria-checked", String(state.isOledMode));
       }
     },
 
     inject() {
-      // Avoid duplicates
-      if (document.querySelector(".oled-theme-option")) return true;
-
-      // 1. Find Anchor (UI Language)
-      const uiLanguageOption = this.findOptionByLabel("UI Language");
+      const language = this.findLanguageLabel();
+      const uiLanguageOption = language?.closest(".option-container-EGlcv");
       if (!uiLanguageOption) return false;
+      const group = uiLanguageOption.parentNode;
+      const existing = group.querySelector(".oled-theme-option");
+      if (existing) {
+        state.toggleContainer = existing;
+        this.updateVisualState();
+        return true;
+      }
 
-      // 2. Create Option from scratch
+      const label = () => language.textContent.trim() === "Idioma da interface"
+        ? "Tema OLED"
+        : "OLED Theme";
       const newOption = this.createToggleOption(
-        "OLED Theme",
+        label(),
         state.isOledMode,
         () => ThemeManager.toggle(),
       );
 
       // 3. Store reference
       state.toggleContainer = newOption;
+      // The native app can translate the page in place.
+      new MutationObserver(() => {
+        newOption.querySelector(".label-FFamJ").textContent = label();
+        newOption.querySelector("button").setAttribute("aria-label", label());
+      }).observe(language, { childList: true, characterData: true, subtree: true });
 
       // 4. Inject
       uiLanguageOption.parentNode.insertBefore(
@@ -180,7 +194,7 @@
 
         debounceTimer = setTimeout(() => {
           debounceTimer = null;
-          if (UIManager.inject()) {
+          if (state.isInitialized && UIManager.inject()) {
             this.stopObserver();
           }
         }, 50);

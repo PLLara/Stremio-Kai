@@ -12,7 +12,7 @@
 class GlobalRateLimiter {
     /**
      * Creates a new GlobalRateLimiter instance
-     * Initializes API configurations and starts queue processors
+     * Initialize independent queues. An idle provider has no repeating timer.
      */
     constructor() {
         // API configurations - single source of truth
@@ -20,9 +20,7 @@ class GlobalRateLimiter {
             imdb: {
                 queue: [],
                 processing: false,
-                lastRequest: 0,
-                interval: 200,          // 5 req/sec
-                useTimestamp: true      // Dual-layer protection
+                interval: 200           // 5 req/sec
             },
             haglund: {
                 queue: [],
@@ -37,9 +35,7 @@ class GlobalRateLimiter {
             imdbScraper: {
                 queue: [],
                 processing: false,
-                lastRequest: 0,
                 interval: 100,          // 10 req/sec
-                useTimestamp: true,
                 dailyLimit: 500,
                 dailyCount: 0,
                 dailyResetTime: this.getNextMidnight()
@@ -47,17 +43,9 @@ class GlobalRateLimiter {
             jikan: {
                 queue: [],
                 processing: false,
-                lastRequest: 0,
-                interval: 1000,          // 1 req/sec
-                useTimestamp: true
+                interval: 1000          // 1 req/sec
             }
         };
-
-        // Start queue processors for each API
-        Object.keys(this.apis).forEach(apiName => {
-            const config = this.apis[apiName];
-            setInterval(() => this.processQueue(apiName), config.interval);
-        });
     }
 
     // ==========================================
@@ -159,55 +147,43 @@ class GlobalRateLimiter {
             } else {
                 config.queue.push(request); // Add to back for regular
             }
+            this.processQueue(apiName);
         });
     }
 
-    /**
-     * Generic queue processor
-     * @private
-     * @param {string} apiName - Name of API to process
-     */
     async processQueue(apiName) {
         const config = this.apis[apiName];
+        if (config.processing || config.timer != null || !config.queue.length) return;
 
-        if (config.queue.length === 0 || config.processing) {
-            return; // Early exit
-        }
-
-        // Check daily limit if applicable
         if (config.dailyLimit) {
             this.resetDailyCountIfNeeded(apiName);
             if (config.dailyCount >= config.dailyLimit) {
-                return; // Don't process, wait for reset
+                // Never leave promises waiting until midnight.
+                for (const pending of config.queue.splice(0)) {
+                    pending.reject(new Error('Daily limit exceeded'));
+                }
+                return;
             }
         }
 
-        // Timestamp validation for dual-layer protection
-        if (config.useTimestamp) {
-            const now = Date.now();
-            const timeSinceLastRequest = now - config.lastRequest;
-            
-            if (timeSinceLastRequest < config.interval) {
-                return; // Too soon, skip this cycle
-            }
-            
-            config.processing = true;
-            config.lastRequest = now;
-            
-            // Increment daily counter if applicable
-            if (config.dailyLimit) {
-                config.dailyCount++;
-            }
-        } else {
-            // Interval-only protection
-            config.processing = true;
+        const now = performance.now();
+        const remaining = (config.nextStart ?? 0) - now;
+        if (remaining > 0) {
+            config.timer = setTimeout(() => {
+                config.timer = null;
+                this.processQueue(apiName);
+            }, Math.ceil(remaining));
+            return;
         }
 
+        config.processing = true;
+        config.nextStart = now + config.interval;
+        if (config.dailyLimit) config.dailyCount++;
         try {
-            const request = config.queue.shift();
-            await this.executeRequest(request);
+            await this.executeRequest(config.queue.shift());
         } finally {
             config.processing = false;
+            this.processQueue(apiName);
         }
     }
 
@@ -259,20 +235,20 @@ class GlobalRateLimiter {
      * @private
      */
     async executeRequest({ url, options, resolve, reject }) {
+        let timeoutId;
         try {
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), window.MetadataModules.config.METADATA_CONFIG.timeout);
+            timeoutId = setTimeout(() => controller.abort(), window.MetadataModules.config.METADATA_CONFIG.timeout);
 
             const response = await fetch(url, { ...options, signal: controller.signal });
-            clearTimeout(timeoutId);
 
             if (!response.ok) {
                 if (response.status === 429) {
-                    this.log('error', '429 Rate Limited', { url });
+                    this.log('error', '429 Rate Limited');
                     reject(new Error('Rate limited'));
                     return;
                 }
-                this.log('error', `HTTP ${response.status}`, { url });
+                this.log('error', `HTTP ${response.status}`);
                 reject(new Error(`HTTP ${response.status}`));
                 return;
             }
@@ -281,12 +257,14 @@ class GlobalRateLimiter {
             resolve(data);
         } catch (error) {
             if (error.name === 'AbortError') {
-                this.log('warn', 'Request Timeout', { url, timeout: window.MetadataModules.config.METADATA_CONFIG.timeout });
+                this.log('warn', 'Request Timeout', { timeout: window.MetadataModules.config.METADATA_CONFIG.timeout });
                 reject(new Error('Timeout'));
             } else {
-                this.log('error', 'Request Failed', { url, error: error.message });
+                this.log('error', 'Request Failed', { error: error.name });
                 reject(error);
             }
+        } finally {
+            clearTimeout(timeoutId);
         }
     }
 

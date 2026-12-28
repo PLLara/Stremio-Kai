@@ -68,60 +68,22 @@ class CatalogEnrichmentService {
   // EXTENDED API FOR HERO BANNER
   // ==========================================
 
-  /**
-   * Wait for Metadata System to be ready
-   */
-  /**
-   * Waits for the central Metadata System to be fully initialized.
-   * @param {number} [timeoutMs=10000] - Max wait time in milliseconds
-   * @returns {Promise<boolean>} True if ready, false if timed out
+  /** Keep cold catalog enrichment off the initial render path.
+   * Metadata/bootstrapper sets the flag and dispatches the event in one task.
    */
   waitForMetadata(timeoutMs = 10000) {
-    return new Promise((resolve) => {
-      if (window.MetadataModules && window.MetadataModules.ready) {
-        return resolve(true);
-      }
-
-      console.log("[CatalogService] Waiting for Metadata system...");
-      let resolved = false;
-
-      const onReady = () => {
-        if (resolved) return;
-        resolved = true;
-        console.log("[CatalogService] Metadata system ready signal received");
-        resolve(true);
+    if (window.MetadataModules?.ready) return Promise.resolve(true);
+    return new Promise(resolve => {
+      const done = () => {
+        clearTimeout(timeout);
+        window.removeEventListener("metadata-modules-ready", done);
+        resolve(Boolean(window.MetadataModules?.ready));
       };
-
-      window.addEventListener("metadata-modules-ready", onReady, {
-        once: true,
-      });
-
-      const interval = setInterval(() => {
-        if (window.MetadataModules && window.MetadataModules.ready) {
-          clearInterval(interval);
-          window.removeEventListener("metadata-modules-ready", onReady);
-          onReady();
-        }
-      }, 500);
-
-      setTimeout(() => {
-        if (!resolved) {
-          resolved = true;
-          clearInterval(interval);
-          window.removeEventListener("metadata-modules-ready", onReady);
-          console.warn(
-            "[CatalogService] Timeout waiting for Metadata - proceeding anyway",
-          );
-          resolve(false);
-        }
-      }, timeoutMs);
+      const timeout = setTimeout(done, timeoutMs);
+      window.addEventListener("metadata-modules-ready", done, { once: true });
     });
   }
 
-  /**
-   * Main entry point: Fetches catalog and processes it with priority.
-   * OPTIMIZATION: Runs in parallel (Promise.all)
-   */
   /**
    * Main processing pipeline.
    * Takes raw API items, normalizes them, and feeds them into the Metadata Storage engine.

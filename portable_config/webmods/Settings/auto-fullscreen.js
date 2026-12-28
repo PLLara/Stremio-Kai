@@ -56,10 +56,13 @@
   };
 
   const UIManager = {
-    findOptionByLabel(labelText) {
-      const labels = Array.from(document.querySelectorAll(".label-FFamJ"));
-      const label = labels.find((el) => el.textContent.trim() === labelText);
-      return label ? label.closest(".option-container-EGlcv") : null;
+    findLanguageLabel() {
+      const labels = document.querySelectorAll(
+        ".settings-content-lLXmk .option-name-container-exGMI > .label-FFamJ",
+      );
+      return Array.from(labels).find((el) =>
+        ["UI Language", "Idioma da interface"].includes(el.textContent.trim()),
+      );
     },
 
     createToggleOption(label, isChecked, onChange) {
@@ -75,13 +78,16 @@
 
       nameContainer.appendChild(labelEl);
 
-      const toggleContainer = document.createElement("div");
-      toggleContainer.tabIndex = -1;
+      const toggleContainer = document.createElement("button");
+      toggleContainer.type = "button";
+      toggleContainer.setAttribute("role", "switch");
+      toggleContainer.setAttribute("aria-label", label);
+      toggleContainer.setAttribute("aria-checked", String(isChecked));
       toggleContainer.className = `option-input-container-NPgpT toggle-container-lZfHP button-container-zVLH6${
         isChecked ? " checked" : ""
       }`;
 
-      const toggle = document.createElement("div");
+      const toggle = document.createElement("span");
       toggle.className = "toggle-toOWM";
       toggleContainer.appendChild(toggle);
 
@@ -103,31 +109,41 @@
         ".toggle-container-lZfHP",
       );
       if (inputContainer) {
-        if (state.isEnabled) {
-          inputContainer.classList.add("checked");
-        } else {
-          inputContainer.classList.remove("checked");
-        }
+        inputContainer.classList.toggle("checked", state.isEnabled);
+        inputContainer.setAttribute("aria-checked", String(state.isEnabled));
       }
     },
 
     inject() {
-      if (document.querySelector(".auto-fullscreen-option")) return true;
-
-      const uiLanguageOption = this.findOptionByLabel("UI Language");
+      const language = this.findLanguageLabel();
+      const uiLanguageOption = language?.closest(".option-container-EGlcv");
       if (!uiLanguageOption) return false;
+      const group = uiLanguageOption.parentNode;
+      const existing = group.querySelector(".auto-fullscreen-option");
+      if (existing) {
+        state.toggleContainer = existing;
+        this.updateVisualState();
+        return true;
+      }
 
-      // Create Option from scratch
+      const label = () => language.textContent.trim() === "Idioma da interface"
+        ? "Iniciar em tela cheia"
+        : "Auto Fullscreen";
       const newOption = this.createToggleOption(
-        "Auto Fullscreen",
+        label(),
         state.isEnabled,
         () => FullscreenManager.toggle(),
       );
 
       state.toggleContainer = newOption;
+      // The native app can translate the page in place.
+      new MutationObserver(() => {
+        newOption.querySelector(".label-FFamJ").textContent = label();
+        newOption.querySelector("button").setAttribute("aria-label", label());
+      }).observe(language, { childList: true, characterData: true, subtree: true });
 
       // Insert after UI Language (and potentially after OLED option)
-      const oledOption = document.querySelector(".oled-theme-option");
+      const oledOption = group.querySelector(".oled-theme-option");
       const target = oledOption || uiLanguageOption;
 
       target.parentNode.insertBefore(newOption, target.nextSibling);
@@ -158,7 +174,7 @@
 
         debounceTimer = setTimeout(() => {
           debounceTimer = null;
-          if (UIManager.inject()) {
+          if (state.isInitialized && UIManager.inject()) {
             this.stopObserver();
           }
         }, 50);

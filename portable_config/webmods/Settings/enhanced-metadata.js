@@ -24,7 +24,6 @@
   // ─────────────────────────────────────────────────────────────────────────────
   const CONFIG = {
     TARGET_ROUTE: "#/settings",
-    SECTION_TITLE: "Enhanced Metadata",
     SECTION_INDEX: 3,
 
     // General Settings Info
@@ -226,8 +225,8 @@
       { id: "imdb", label: "IMDb" },
       { id: "mal", label: "MyAnimeList" },
       { id: "mdblist", label: "MDBList" },
-      { id: "rottenTomatoes", label: "Rotten Tomatoes (Critics)" },
-      { id: "rottenTomatoesAudience", label: "Rotten Tomatoes (Audience)" },
+      { id: "rottenTomatoes", label: "Rotten Tomatoes (Critics)", pt: "Rotten Tomatoes (crítica)" },
+      { id: "rottenTomatoesAudience", label: "Rotten Tomatoes (Audience)", pt: "Rotten Tomatoes (público)" },
       { id: "tmdb", label: "TMDB" },
       { id: "metacritic", label: "Metacritic" },
       { id: "letterboxd", label: "Letterboxd" },
@@ -235,6 +234,28 @@
       { id: "rogerebert", label: "Roger Ebert" },
     ],
   };
+
+  // The Kai shell leaves <html lang> empty. Its interface setting is independent
+  // of the browser locale and the preferred language for movie metadata.
+  function interfaceLanguage(container) {
+    const labels = container.querySelectorAll(".option-name-container-exGMI > .label-FFamJ");
+    return Array.from(labels).some(el => el.textContent.trim() === "Idioma da interface")
+      ? "pt-BR" : "en";
+  }
+
+  let locale = "en";
+  const text = (english, portuguese) => locale === "pt-BR" ? portuguese : english;
+
+  function languageOptions() {
+    if (locale === "en") return CONFIG.LANGUAGES;
+    const names = new Intl.DisplayNames(locale, { type: "language" });
+    const collator = new Intl.Collator(locale);
+    return CONFIG.LANGUAGES.map(({ code }) => {
+      const label = names.of(code);
+      return { code, label: label.charAt(0).toUpperCase() + label.slice(1) };
+    }).sort((a, b) => Number(b.code === "pt") - Number(a.code === "pt") ||
+      collator.compare(a.label, b.label));
+  }
 
   // ─────────────────────────────────────────────────────────────────────────────
   // UI BUILDER
@@ -279,14 +300,30 @@
 
       const row = document.createElement("div");
       row.className = "option-container-EGlcv kai-api-key-row";
+      row.dataset.provider = provider.id;
 
       const labelContainer = document.createElement("div");
       labelContainer.className = "option-name-container-exGMI";
       labelContainer.innerHTML = `
         <div class="label-FFamJ">${provider.label}</div>
-        <div class="kai-api-key-hint">${provider.hint} <a href="${provider.hintLink}" target="_blank">${provider.hintLinkText}</a></div>
+        <div class="kai-api-key-hint">${provider.hint} <a href="${provider.hintLink}" target="_blank" rel="noopener noreferrer">${provider.hintLinkText}</a></div>
        `;
       row.appendChild(labelContainer);
+
+      // Preserve editing and pending validation when the interface language changes.
+      const previous = document.querySelector(
+        `.kai-api-key-row[data-provider="${provider.id}"] .kai-settings-input-wrapper`,
+      );
+      const placeholder = text("Enter API Key...", "Insira a chave de API");
+      if (previous) {
+        const field = previous.querySelector("input");
+        field.placeholder = placeholder;
+        field.setAttribute("aria-label", provider.label);
+        const badge = previous.querySelector(".kai-settings-status");
+        this.updateBadge(badge, badge.dataset.status);
+        row.appendChild(previous);
+        return row;
+      }
 
       const inputContainer = document.createElement("div");
       inputContainer.className = "kai-settings-input-wrapper";
@@ -294,7 +331,8 @@
       const input = document.createElement("input");
       input.className = "kai-settings-input";
       input.type = "password";
-      input.placeholder = `Enter API Key...`;
+      input.placeholder = placeholder;
+      input.setAttribute("aria-label", provider.label);
 
       const existingKey = apiKeys.getKey(provider.id);
       if (existingKey) {
@@ -304,6 +342,9 @@
 
       const badge = document.createElement("div");
       badge.className = "kai-settings-status";
+      badge.setAttribute("role", "status");
+      badge.id = "kai-key-status-" + provider.id;
+      input.setAttribute("aria-describedby", badge.id);
       this.updateBadge(badge, existingKey ? "valid" : "empty");
 
       let timer = null;
@@ -321,12 +362,11 @@
 
         this.updateBadge(badge, "validating");
         timer = setTimeout(async () => {
-          const res = await apiKeys.validateKey(
-            provider.id,
-            input.value.trim(),
-          );
+          const value = input.value.trim();
+          const res = await apiKeys.validateKey(provider.id, value);
+          if (input.value.trim() !== value) return;
           if (res.valid) {
-            apiKeys.setKey(provider.id, input.value.trim());
+            apiKeys.setKey(provider.id, value);
             input.dataset.hasKey = "true";
             this.updateBadge(badge, "valid");
             this.updatePreferencesState();
@@ -352,7 +392,24 @@
       else if (status === "validating")
         badge.innerHTML = '<span class="status-loading">⏳</span>';
       else badge.innerHTML = "";
-      badge.title = msg;
+      const feedback = {
+        valid: text("Valid API key", "Chave válida"),
+        validating: text("Checking API key…", "Verificando chave…"),
+        invalid: text(msg || "Invalid API key", {
+          "Validation timed out": "Tempo esgotado. Tente novamente.",
+          "Invalid API key": "Chave inválida",
+          "API key is empty": "Insira uma chave de API",
+          "Network error": "Erro de conexão. Tente novamente.",
+          "Failed to fetch": "Erro de conexão. Tente novamente.",
+        }[msg] || "Não foi possível validar a chave."),
+      };
+      badge.title = feedback[status] || "";
+      badge.setAttribute("aria-label", badge.title);
+      const input = badge.parentElement?.querySelector("input");
+      if (input) {
+        input.setAttribute("aria-invalid", String(status === "invalid"));
+        input.title = badge.title;
+      }
     },
 
     // --- Native Dropdown Logic (With Styles to Fix Visibility) ---
@@ -415,7 +472,8 @@
 
       const labelContainer = document.createElement("div");
       labelContainer.className = "option-name-container-exGMI";
-      labelContainer.innerHTML = `<div class="label-FFamJ">Primary Content Language</div>`;
+      const caption = text("Primary Content Language", "Idioma dos títulos e sinopses");
+      labelContainer.innerHTML = `<div class="label-FFamJ">${caption}</div>`;
       row.appendChild(labelContainer);
 
       const inputContainer = document.createElement("div");
@@ -423,11 +481,12 @@
         "option-input-container-NPgpT multiselect-container-w0c9l label-container-XOyzm label-container-dhjQS button-container-zVLH6";
       inputContainer.tabIndex = 0;
 
-      const currentLangCode =
+      const languages = languageOptions();
+      let currentLangCode =
         window.MetadataModules.preferences.get("language") || "en";
       const currentLangLabel =
-        CONFIG.LANGUAGES.find((l) => l.code === currentLangCode)?.label ||
-        "English";
+        languages.find((l) => l.code === currentLangCode)?.label ||
+        text("English", "Inglês");
 
       // Label
       const valueLabel = document.createElement("div");
@@ -448,20 +507,29 @@
 
       // Menu Interaction
       const menu = this.buildMenu(
-        CONFIG.LANGUAGES,
+        languages,
         currentLangCode,
         async (selectedCode) => {
+          inputContainer.classList.remove("active");
           if (selectedCode === currentLangCode) return;
 
-          const confirmChange = confirm(
-            "Changing language requires a reload and will clear metadata caches. Reload now?",
-          );
+          // The selection applies to new items. Reloading also updates previously
+          // cached titles. Keep the picker usable if the viewer defers the reload.
+          window.MetadataModules.preferences.set("language", selectedCode);
+          currentLangCode = selectedCode;
+          valueLabel.textContent = languages.find(l => l.code === selectedCode).label;
+          menu.querySelector(".selected")?.classList.remove("selected");
+          const selected = menu.querySelector(`[data-value="${selectedCode}"]`);
+          selected.classList.add("selected");
+          const icon = menu.querySelector(".icon-jg2il");
+          if (icon) selected.appendChild(icon);
+          const confirmChange = confirm(text(
+            "Language saved. Clear the metadata cache and reload now to update existing titles?",
+            "Idioma salvo. Limpar o cache de metadados e recarregar o app para atualizar os títulos salvos?",
+          ));
 
           if (confirmChange) {
-            // 1. Update Preference
-            window.MetadataModules.preferences.set("language", selectedCode);
-
-            // 2. Clear Metadata Database (Dexie)
+            // Clear the metadata database and both home catalogs.
             try {
               if (window.metadataStorage?.db) {
                 console.log("[Settings] Clearing Metadata DB...");
@@ -472,7 +540,6 @@
               console.error("[Settings] Failed to clear DB:", e);
             }
 
-            // 3. Clear Hero Banner Cache (LocalStorage)
             try {
               console.log("[Settings] Clearing Hero Banner Cache...");
               const keys = [
@@ -485,20 +552,7 @@
               console.error("[Settings] Failed to clear Hero Cache:", e);
             }
 
-            // 4. Reload
             window.location.reload();
-          } else {
-            // Just update preference silently if user cancels reload
-            window.MetadataModules.preferences.set("language", selectedCode);
-
-            // Update UI Label
-            const newLabel = CONFIG.LANGUAGES.find(
-              (l) => l.code === selectedCode,
-            )?.label;
-            valueLabel.textContent = newLabel;
-
-            // Remove menu
-            if (menu.parentNode) menu.parentNode.removeChild(menu);
           }
         },
       );
@@ -530,11 +584,12 @@
 
       const labelContainer = document.createElement("div");
       labelContainer.className = "option-name-container-exGMI";
-      labelContainer.innerHTML = `<div class="label-FFamJ">Show ${label} Ratings</div>`;
+      const caption = text(`Show ${label} Ratings`, id === "rogerebert" ? `Notas de ${label}` : `Notas do ${label}`);
+      labelContainer.innerHTML = `<div class="label-FFamJ">${caption}</div>`;
       row.appendChild(labelContainer);
 
-      const toggleContainer = document.createElement("div");
-      toggleContainer.tabIndex = 0;
+      const toggleContainer = document.createElement("button");
+      toggleContainer.type = "button";
       toggleContainer.className =
         "option-input-container-NPgpT toggle-container-lZfHP button-container-zVLH6";
 
@@ -543,12 +598,16 @@
       const isChecked = prefs[id] !== false;
 
       if (isChecked) toggleContainer.classList.add("checked");
+      toggleContainer.setAttribute("role", "switch");
+      toggleContainer.setAttribute("aria-label", caption);
+      toggleContainer.setAttribute("aria-checked", String(isChecked));
 
       toggleContainer.innerHTML = `<div class="toggle-toOWM"></div>`;
 
       toggleContainer.addEventListener("click", () => {
         const newState = !toggleContainer.classList.contains("checked");
         toggleContainer.classList.toggle("checked", newState);
+        toggleContainer.setAttribute("aria-checked", String(newState));
         window.MetadataModules.preferences.setSubField("ratings", id, newState);
       });
 
@@ -596,43 +655,34 @@
       }
     },
 
-    // Inject Styles for Dropdown Visibility
-    injectStyles() {
-      // Styles are now managed in webmods/Theme/settings-ui.css
-      // Keeping this method stub for safety if called elsewhere, but it's No-Op now.
-      return;
-    },
-
     injectSection() {
-      if (document.querySelector(".kai-api-keys-section")) return;
-
-      if (document.querySelector(".kai-api-keys-section")) return;
-
-      // this.injectStyles(); // Removed: styles are in external CSS
-
       const sectionsContainer = document.querySelector(
         ".sections-container-EUKAe",
       );
       if (!sectionsContainer) return;
+      const previous = sectionsContainer.querySelector(".kai-api-keys-section");
+      locale = interfaceLanguage(sectionsContainer);
+      if (previous?.lang === locale) return;
 
       const section = document.createElement("div");
+      section.lang = locale;
       section.className =
         "section-container-twzKQ kai-api-keys-section animation-fade-in";
 
       const title = document.createElement("div");
       title.className = "section-title-Nt71Z";
-      title.textContent = CONFIG.SECTION_TITLE;
+      title.textContent = text("Enhanced Metadata", "Metadados avançados");
       section.appendChild(title);
 
       // --- 1. API KEYS SUB-SECTION ---
       section.appendChild(
-        this.buildCategoryHeader("Private API Keys", this.ICONS.KEY),
+        this.buildCategoryHeader(text("Private API Keys", "Chaves de API"), this.ICONS.KEY),
       );
 
       const tmdbRow = this.buildApiInputRow({
         id: "tmdb",
-        label: "TMDB API Key",
-        hint: "Free key at",
+        label: text("TMDB API Key", "Chave do TMDB"),
+        hint: text("Free key at", "Chave gratuita em"),
         hintLink: "https://www.themoviedb.org/settings/api",
         hintLinkText: "themoviedb.org",
       });
@@ -640,8 +690,8 @@
 
       const mdbRow = this.buildApiInputRow({
         id: "mdblist",
-        label: "MDBList API Key",
-        hint: "Key at",
+        label: text("MDBList API Key", "Chave do MDBList"),
+        hint: text("Key at", "Obtenha em"),
         hintLink: "https://mdblist.com/preferences",
         hintLinkText: "mdblist.com",
       });
@@ -652,7 +702,7 @@
       prefsContainer.id = "kai-prefs-container";
 
       prefsContainer.appendChild(
-        this.buildCategoryHeader("Preferences", this.ICONS.COG),
+        this.buildCategoryHeader(text("Preferences", "Preferências"), this.ICONS.COG),
       );
 
       // Language (requires TMDB key)
@@ -665,7 +715,7 @@
       const ratingsContainer = document.createElement("div");
       ratingsContainer.id = "kai-ratings-container";
       CONFIG.RATING_PROVIDERS.forEach((p) => {
-        ratingsContainer.appendChild(this.buildToggleRow(p.id, p.label));
+        ratingsContainer.appendChild(this.buildToggleRow(p.id, text(p.label, p.pt || p.label)));
       });
       prefsContainer.appendChild(ratingsContainer);
 
@@ -676,11 +726,17 @@
       footer.className = "wrapper-FMNA6";
       footer.id = "kai-footer-wrapper";
 
-      footer.innerHTML = `<div class="footer-jhua_ kai-api-keys-footer"><div class="description-label-h5DXc kai-info-note">${this.ICONS.NOTE} <span><strong>Note:</strong> Preference changes apply to new items. Clear cache to refresh existing items.</span></div></div>`;
+      const note = text(
+        "Preference changes apply to new items. Clear the cache to refresh existing items.",
+        "As preferências valem para novos títulos. Limpe o cache para atualizar os títulos já carregados.",
+      );
+      footer.innerHTML = `<div class="footer-jhua_ kai-api-keys-footer"><div class="description-label-h5DXc kai-info-note">${this.ICONS.NOTE} <span>${note}</span></div></div>`;
       section.appendChild(footer);
 
       const children = Array.from(sectionsContainer.children);
-      if (children.length >= CONFIG.SECTION_INDEX) {
+      if (previous) {
+        previous.replaceWith(section);
+      } else if (children.length >= CONFIG.SECTION_INDEX) {
         sectionsContainer.insertBefore(section, children[CONFIG.SECTION_INDEX]);
       } else {
         sectionsContainer.appendChild(section);
@@ -689,7 +745,7 @@
       this.updatePreferencesState();
 
       // Apply General Settings Patches (Version, GitHub, Donation)
-      ConfigurationPatcher.applyPatches();
+      ConfigurationPatcher.applyPatches(sectionsContainer);
     },
   };
 
@@ -700,132 +756,62 @@
     // init removed - driven by UIManager
     // No redundant state - checks DOM directly for idempotency
 
-    applyPatches() {
+    applyPatches(sections) {
       if (!window.location.hash.startsWith(CONFIG.TARGET_ROUTE)) return;
 
       this.injectVersionLabel();
-      this.replaceGithubLink();
-      this.injectDonationButton();
+      this.updateProjectLinks(sections);
     },
 
     injectVersionLabel() {
       const sideMenu = document.querySelector(".side-menu-container-NG17D");
       if (!sideMenu) return;
 
-      // Check if ALREADY injected by looking for unique text content or exact class match if distinct
-      // But we used the same class "version-info-label-uMkm7".
-      // Let's check if any version label contains "Stremio Kai"
-      const existingLabels = sideMenu.querySelectorAll(
-        ".version-info-label-uMkm7",
-      );
-      const alreadyInjected = Array.from(existingLabels).some((el) =>
-        el.textContent.includes("Stremio Kai"),
-      );
-      if (alreadyInjected) return;
-
-      const firstLabel = existingLabels[0]; // Can be undefined if Stremio removes it, but usually there.
-
-      const kaiVersionLabel = document.createElement("div");
-      kaiVersionLabel.className = "version-info-label-uMkm7";
+      let kaiVersionLabel = sideMenu.querySelector(".kai-version-label");
+      if (!kaiVersionLabel) {
+        kaiVersionLabel = document.createElement("div");
+        kaiVersionLabel.className = "version-info-label-uMkm7 kai-version-label";
+        sideMenu.insertBefore(kaiVersionLabel, sideMenu.querySelector(".version-info-label-uMkm7"));
+      }
       kaiVersionLabel.title = CONFIG.CURRENT_VERSION;
-      kaiVersionLabel.textContent =
-        "Stremio Kai Version: " + CONFIG.CURRENT_VERSION;
-
-      if (firstLabel) {
-        sideMenu.insertBefore(kaiVersionLabel, firstLabel);
-      } else {
-        sideMenu.appendChild(kaiVersionLabel);
-      }
-      console.log("[Settings] Kai Version Label injected");
+      kaiVersionLabel.textContent = text("Stremio Kai Version ", "Versão do Stremio Kai ") + CONFIG.CURRENT_VERSION;
     },
 
-    replaceGithubLink() {
-      const links = document.querySelectorAll("a.option-input-container-NPgpT");
-      // Find the ORIGINAL Stremio link (by title or partial href)
-      // AND ensure it hasn't been modified yet (href check)
-      const targetLink = Array.from(links).find(
-        (link) =>
-          (link.href.includes("stremio-community-v5") ||
-            link.title === "Stremio Community V5 Github") &&
-          link.href !== CONFIG.GITHUB_URL,
+    updateProjectLinks(sections) {
+      const existing = sections.querySelector(".kai-links-row");
+      const github = existing?.firstElementChild || sections.querySelector(
+        'a.option-input-container-NPgpT[href*="stremio-community-v5"], a[title="Stremio Community V5 Github"]',
       );
+      if (!github) return;
 
-      if (!targetLink) return;
-
-      targetLink.href = CONFIG.GITHUB_URL;
-      targetLink.title = "Stremio Kai Github";
-
-      const label = targetLink.querySelector(".label-FFamJ");
-      if (label) {
-        label.innerHTML = `
-             <div style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-                 ${UIManager.ICONS.GITHUB}
-                 <span>Stremio Kai Github</span>
-             </div>
-         `;
+      const wrapper = existing || document.createElement("div");
+      if (!existing) {
+        wrapper.className = "kai-links-row";
+        Object.assign(wrapper.style, {
+          display: "flex", flexWrap: "wrap", alignItems: "center",
+          gap: "12px 24px", marginTop: "0.5rem",
+        });
+        github.before(wrapper);
       }
-      console.log("[Settings] GitHub link replaced");
-    },
-
-    injectDonationButton() {
-      // Check if wrapper already exists
-      if (document.querySelector(".kai-links-row")) return;
-
-      // Find our modified GitHub link to append after/around it
-      const githubLink = document.querySelector(
-        'a[href="' + CONFIG.GITHUB_URL + '"]',
-      );
-      // Wait, if replaceGithubLink hasn't run yet, this might fail?
-      // But they run in order synchronously.
-      if (!githubLink) return;
-
-      const parent = githubLink.parentNode;
-      if (!parent) return;
-
-      // Wrap them
-      const wrapper = document.createElement("div");
-      wrapper.className = "kai-links-row";
-      wrapper.style.display = "flex";
-      wrapper.style.alignItems = "center";
-      wrapper.style.gap = "2rem";
-      wrapper.style.marginTop = "0.5rem";
-
-      parent.insertBefore(wrapper, githubLink);
-      wrapper.appendChild(githubLink);
-
-      // Star Link
-      const starLink = githubLink.cloneNode(true);
-      starLink.href = CONFIG.GITHUB_URL;
-      starLink.title = "Star on GitHub";
-      starLink.classList.add("kai-muted-link");
-      const starLabel = starLink.querySelector(".label-FFamJ");
-      if (starLabel) {
-        starLabel.innerHTML = `
-               <div style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-                   ${UIManager.ICONS.STAR}
-                   <span>Star the project</span>
-               </div>
-           `;
-      }
-      wrapper.appendChild(starLink);
-
-      // Support Link
-      const supportLink = githubLink.cloneNode(true);
-      supportLink.href = "https://revolut.me/altcelalalt";
-      supportLink.title = "Support Development";
-      supportLink.classList.add("kai-muted-link");
-      const supportLabel = supportLink.querySelector(".label-FFamJ");
-      if (supportLabel) {
-        supportLabel.innerHTML = `
-              <div style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-                  ${UIManager.ICONS.HEART}
-                  <span>Support Development</span>
-              </div>
-           `;
-      }
-      wrapper.appendChild(supportLink);
-
-      console.log("[Settings] Donation buttons injected");
+      const star = github.cloneNode(true);
+      const support = github.cloneNode(true);
+      const { GITHUB, STAR, HEART } = UIManager.ICONS;
+      const labelLink = (link, href, icon, caption, title = caption) => {
+        link.href = href;
+        link.title = title;
+        link.rel = "noopener noreferrer";
+        if (link !== github) link.classList.add("kai-muted-link");
+        const label = link.querySelector(".label-FFamJ");
+        if (label) {
+          label.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;gap:8px">
+            ${icon}<span>${caption}</span></div>`;
+        }
+      };
+      labelLink(github, CONFIG.GITHUB_URL, GITHUB, text("Stremio Kai on GitHub", "Stremio Kai no GitHub"));
+      labelLink(star, CONFIG.GITHUB_URL, STAR, text("Star the project", "Dar uma estrela"),
+        text("Star on GitHub", "Dar uma estrela no GitHub"));
+      labelLink(support, "https://revolut.me/altcelalalt", HEART, text("Support Development", "Apoiar o projeto"));
+      wrapper.replaceChildren(github, star, support);
     },
   };
 
@@ -866,13 +852,13 @@
 
     if (window.location.hash.startsWith(CONFIG.TARGET_ROUTE)) {
       UIManager.injectSection();
-      observer.observe(document.body, { childList: true, subtree: true });
+      observer.observe(document.body, { childList: true, characterData: true, subtree: true });
     }
 
     window.addEventListener("hashchange", () => {
       if (window.location.hash.startsWith(CONFIG.TARGET_ROUTE)) {
         UIManager.injectSection();
-        observer.observe(document.body, { childList: true, subtree: true });
+        observer.observe(document.body, { childList: true, characterData: true, subtree: true });
       } else {
         observer.disconnect();
       }

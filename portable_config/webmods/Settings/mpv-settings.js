@@ -18,8 +18,6 @@
   if (window.MpvSettings?.initialized) return;
   window.MpvSettings = { initialized: true };
 
-  // Moved CSS injection to init to ensure document.head exists
-
   // ═══════════════════════════════════════════════════════════════════════════
   // CONSTANTS
   // ═══════════════════════════════════════════════════════════════════════════
@@ -51,33 +49,38 @@
     SVP_GLOBAL: "kai-svp-global",
   };
 
-  // ... (existing helper functions) ...
-
-  /**
-   * Create text input option matching Stremio's styling
-   */
-
   const ANIME4K_PRESETS = [
-    { value: "none", label: "Off" },
-    { value: "optimized", label: "Optimized+ (Recommended)" },
-    { value: "fast", label: "Eye Candy (Fast)" },
-    { value: "hq", label: "Eye Candy (HQ)" },
+    { value: "none", label: "Off", pt: "Desativado" },
+    { value: "optimized", label: "Optimized+ (Recommended)", pt: "Optimized+ (recomendado)" },
+    { value: "fast", label: "Eye Candy (Fast)", pt: "Eye Candy (rápido)" },
+    { value: "hq", label: "Eye Candy (HQ)", pt: "Eye Candy (alta qualidade)" },
   ];
 
   const COLOR_PROFILES = [
-    { value: "original", label: "Original (Neutral)" },
-    { value: "kai", label: "Kai (Default)" },
-    { value: "vivid", label: "Vivid (High Contrast)" },
+    { value: "original", label: "Original (Neutral)", pt: "Original (neutro)" },
+    { value: "kai", label: "Kai (Default)", pt: "Kai (padrão)" },
+    { value: "vivid", label: "Vivid (High Contrast)", pt: "Vívido (alto contraste)" },
   ];
 
   const AUDIO_PRESETS = [
-    { value: "off", label: "Passthrough (Default)" },
-    { value: "night", label: "Night Mode (Reduce Bass & Rumble)" },
-    { value: "voice", label: "Voice Clarity (Boost Dialogue)" },
+    { value: "off", label: "Passthrough (Default)", pt: "Sem processamento (padrão)" },
+    { value: "night", label: "Night Mode (Reduce Bass & Rumble)", pt: "Modo noturno (menos graves)" },
+    { value: "voice", label: "Voice Clarity (Boost Dialogue)", pt: "Voz clara (realça diálogos)" },
   ];
 
   // Languages (Moved to bottom of file)
   const ISO_LANGUAGES = [];
+  let translatedLanguages;
+  function portugueseLanguages() {
+    if (translatedLanguages) return translatedLanguages;
+    const names = new Intl.DisplayNames("pt-BR", { type: "language", fallback: "none" });
+    translatedLanguages = ISO_LANGUAGES.map(({ value, label }) => {
+      const code = value.split(",")[1];
+      const translated = names.of(code) || label;
+      return { value, label: translated[0].toUpperCase() + translated.slice(1) };
+    }).sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+    return translatedLanguages;
+  }
 
   /*
    * Keyword Presets (Derived from common usage patterns)
@@ -86,23 +89,23 @@
    */
 
   const AUDIO_REJECT_PRESETS = [
-    { value: "commentary", label: "Commentary" },
-    { value: "descriptive, audio description", label: "Descriptive Audio" },
-    { value: "visually impaired", label: "Visually Impaired" },
+    { value: "commentary", label: "Commentary", pt: "Comentários" },
+    { value: "descriptive, audio description", label: "Descriptive Audio", pt: "Audiodescrição" },
+    { value: "visually impaired", label: "Visually Impaired", pt: "Deficiência visual" },
   ];
 
   const SUB_REJECT_PRESETS = [
-    { value: "sign", label: "Signs" },
-    { value: "song", label: "Songs" },
-    { value: "karaoke", label: "Karaoke" },
-    { value: "sdh", label: "SDH (Hearing Impaired)" },
-    { value: "commentary", label: "Commentary" },
-    { value: "op", label: "Opening (OP)" },
-    { value: "ed", label: "Ending (ED)" },
-    { value: "credit", label: "Credits" },
-    { value: "text", label: "On-Screen Text" },
-    { value: "graphic", label: "Graphics" },
-    { value: "translation", label: "Translation" },
+    { value: "sign", label: "Signs", pt: "Placas e avisos" },
+    { value: "song", label: "Songs", pt: "Músicas" },
+    { value: "karaoke", label: "Karaoke", pt: "Karaokê" },
+    { value: "sdh", label: "SDH (Hearing Impaired)", pt: "SDH (legendas descritivas)" },
+    { value: "commentary", label: "Commentary", pt: "Comentários" },
+    { value: "op", label: "Opening (OP)", pt: "Abertura (OP)" },
+    { value: "ed", label: "Ending (ED)", pt: "Encerramento (ED)" },
+    { value: "credit", label: "Credits", pt: "Créditos" },
+    { value: "text", label: "On-Screen Text", pt: "Texto na tela" },
+    { value: "graphic", label: "Graphics", pt: "Elementos gráficos" },
+    { value: "translation", label: "Translation", pt: "Tradução" },
   ];
 
   const removeManagedSubtitleKeywords = (values) =>
@@ -151,14 +154,12 @@
   }
 
   const SETTINGS_CONTAINER_SELECTOR = ".settings-content-lLXmk";
-  const TARGET_SECTION_LABEL = "Player";
 
   // Icons (Moved to bottom of file)
   const ICONS = {};
 
   /**
    * Create a Multi-Select Dropdown (Stremio Style)
-   * Uses styles from webmods/Theme/settings-ui.css
    */
   function createMultiSelect(
     label,
@@ -167,6 +168,7 @@
     currentValues = [], // Array of selected values
     onChange,
     includeSelectAll = false, // Default false to avoid accidental mass-selection
+    portuguese = false,
   ) {
     const container = document.createElement("div");
     container.className = "option-container-EGlcv kai-mpv-setting";
@@ -201,8 +203,14 @@
     valueLabel.style.maxWidth = "11.5rem";
 
     const updateDisplay = () => {
+      const actions = dropdownContainer.querySelectorAll("[data-action]");
+      actions[0]?.classList.toggle("selected", currentValues.length === 0);
+      actions[1]?.classList.toggle("selected", currentValues.length === options.length);
+      for (const item of dropdownContainer.querySelectorAll('[role="option"]')) {
+        item.setAttribute("aria-selected", String(item.classList.contains("selected")));
+      }
       if (!currentValues || currentValues.length === 0) {
-        valueLabel.textContent = "None";
+        valueLabel.textContent = portuguese ? "Nenhum" : "None";
         return;
       }
       // Map stored values back to labels
@@ -237,7 +245,10 @@
       const el = document.createElement("div");
       el.className = "option-container-mO9yW button-container-zVLH6";
       if (isSelected) el.classList.add("selected");
-      if (isSpecial) el.style.borderBottom = "1px solid rgba(255,255,255,0.05)";
+      if (isSpecial) {
+        el.dataset.action = "bulk";
+        el.style.borderBottom = "1px solid rgba(255,255,255,0.05)";
+      }
 
       el.tabIndex = 0;
       el.title = label;
@@ -266,7 +277,7 @@
     // "None" Option (Clear)
     innerContainer.appendChild(
       createOptionEl(
-        "None",
+        portuguese ? "Limpar seleção" : "None",
         currentValues.length === 0,
         () => {
           currentValues.length = 0; // Clear array
@@ -289,7 +300,7 @@
       // "All" Option (Select All)
       innerContainer.appendChild(
         createOptionEl(
-          "All",
+          portuguese ? "Selecionar tudo" : "All",
           currentValues.length === options.length && options.length > 0,
           () => {
             currentValues.splice(
@@ -302,8 +313,7 @@
               .querySelectorAll(".option-container-mO9yW")
               .forEach((el) => {
                 // Ignore special options
-                if (el.textContent === "None" || el.textContent === "All")
-                  return;
+                if (el.dataset.action === "bulk") return;
 
                 if (!el.classList.contains("selected")) {
                   el.classList.add("selected");
@@ -377,36 +387,16 @@
     menuContainer.appendChild(innerContainer);
     dropdownContainer.appendChild(menuContainer);
 
-    // Open/Close Handler
-    dropdownContainer.addEventListener("click", (e) => {
-      e.stopPropagation(); // Prevent closing immediately
-      const wasActive = dropdownContainer.classList.contains("active");
-
-      // Close others
-      document
-        .querySelectorAll(".multiselect-container-w0c9l.active")
-        .forEach((el) => {
-          if (el !== dropdownContainer) el.classList.remove("active");
-        });
-
-      if (!wasActive) {
-        dropdownContainer.classList.add("active");
-      } else {
-        dropdownContainer.classList.remove("active");
-      }
-    });
+    bindDropdown(dropdownContainer, label, true);
 
     container.appendChild(nameContainer);
     container.appendChild(dropdownContainer);
     return container;
   }
 
-  // Global Click listener to close dropdowns
-  document.addEventListener("click", (e) => {
-    if (!e.target.closest(".multiselect-container-w0c9l")) {
-      document
-        .querySelectorAll(".multiselect-container-w0c9l.active")
-        .forEach((el) => el.classList.remove("active"));
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".kai-mpv-setting .multiselect-container-w0c9l")) {
+      closeAllDropdowns();
     }
   });
 
@@ -517,13 +507,16 @@
 
     nameContainer.appendChild(labelEl);
 
-    const toggleContainer = document.createElement("div");
-    toggleContainer.tabIndex = -1;
+    const toggleContainer = document.createElement("button");
+    toggleContainer.type = "button";
+    toggleContainer.setAttribute("role", "switch");
+    toggleContainer.setAttribute("aria-label", label);
+    toggleContainer.setAttribute("aria-checked", String(isChecked));
     toggleContainer.className = `option-input-container-NPgpT toggle-container-lZfHP button-container-zVLH6${
       isChecked ? " checked" : ""
     }`;
 
-    const toggle = document.createElement("div");
+    const toggle = document.createElement("span");
     toggle.className = "toggle-toOWM";
     toggleContainer.appendChild(toggle);
 
@@ -531,6 +524,7 @@
     toggleContainer.addEventListener("click", () => {
       const newValue = !toggleContainer.classList.contains("checked");
       toggleContainer.classList.toggle("checked", newValue);
+      toggleContainer.setAttribute("aria-checked", String(newValue));
       onChange(newValue);
     });
 
@@ -588,6 +582,7 @@
     input.type = "text";
     input.value = currentValue;
     input.placeholder = placeholder;
+    input.setAttribute("aria-label", label);
     input.disabled = disabled;
     input.className = "kai-settings-input"; // Consistent class from api-keys.js
     if (disabled) {
@@ -672,13 +667,6 @@
       `<svg class="icon-jg2il" viewBox="0 0 512 512"><path d="m91.7 213.799 145.4 169.6c2.1 2.536 4.7 4.592 7.6 6.031 2.9 1.487 6.1 2.381 9.5 2.633 3.2.251 6.5-.148 9.6-1.171 3.1-1.035 6-2.663 8.5-4.793.9-.797 1.8-1.703 2.6-2.7l145.4-169.6c3.1-3.647 4.9-8.083 5.6-12.8.7-4.719 0-9.539-1.9-13.869-2-4.344-5.2-8.023-9.2-10.599s-8.7-3.942-13.6-3.932H110.6c-3.3-.01-6.6.626-9.6 1.873-4.7 1.86-8.6 5.058-11.2 9.175-2.7 4.109-4.2 8.924-4.2 13.852.1 5.99 2.3 11.756 6.1 16.3" style="fill: currentcolor;"></path></svg>`,
     );
 
-    // Focus guard (top)
-    const focusGuardTop = document.createElement("div");
-    focusGuardTop.setAttribute("data-focus-guard", "true");
-    focusGuardTop.className = "focus-guard";
-    focusGuardTop.tabIndex = 0;
-    dropdownContainer.appendChild(focusGuardTop);
-
     // Menu container
     const menuContainer = document.createElement("div");
     menuContainer.className =
@@ -717,6 +705,7 @@
         innerContainer
           .querySelectorAll(".option-container-mO9yW")
           .forEach((item, idx) => {
+            item.setAttribute("aria-selected", String(idx === index));
             item.classList.remove("selected");
             const existingCheck = item.querySelector(".icon-jg2il");
             if (existingCheck) existingCheck.remove();
@@ -728,7 +717,8 @@
             }
           });
 
-        dropdownContainer.classList.remove("active");
+        setOpen(dropdownContainer, false);
+        dropdownContainer.focus({ preventScroll: true });
       });
 
       innerContainer.appendChild(menuItem);
@@ -737,25 +727,7 @@
     menuContainer.appendChild(innerContainer);
     dropdownContainer.appendChild(menuContainer);
 
-    // Focus guard (bottom)
-    const focusGuardBottom = document.createElement("div");
-    focusGuardBottom.setAttribute("data-focus-guard", "true");
-    focusGuardBottom.className = "focus-guard";
-    focusGuardBottom.tabIndex = 0;
-    dropdownContainer.appendChild(focusGuardBottom);
-
-    // Toggle dropdown on click
-    dropdownContainer.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const wasActive = dropdownContainer.classList.contains("active");
-      closeAllDropdowns(dropdownContainer);
-      if (!wasActive) {
-        dropdownContainer.classList.add("active");
-      } else {
-        dropdownContainer.classList.remove("active");
-      }
-    });
+    bindDropdown(dropdownContainer, label, false);
 
     container.appendChild(nameContainer);
     container.appendChild(dropdownContainer);
@@ -763,16 +735,61 @@
     return container;
   }
 
-  /**
-   * Close all Kai dropdowns except the specified one
-   */
-  function closeAllDropdowns(excludeContainer) {
-    document
-      .querySelectorAll(".kai-mpv-setting .multiselect-container-w0c9l.active")
-      .forEach((el) => {
-        if (el !== excludeContainer) {
-          el.classList.remove("active");
+  let nextMenuId = 0;
+  function bindDropdown(field, label, multiple) {
+    const menu = field.querySelector(".menu-container-qiz0X");
+    menu.id = "kai-mpv-choices-" + (++nextMenuId);
+    menu.setAttribute("role", "listbox");
+    menu.setAttribute("aria-label", label);
+    if (multiple) menu.setAttribute("aria-multiselectable", "true");
+    field.setAttribute("role", "combobox");
+    field.setAttribute("aria-label", label);
+    field.setAttribute("aria-expanded", "false");
+    field.setAttribute("aria-controls", menu.id);
+    for (const item of menu.children) {
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected", String(item.classList.contains("selected")));
+    }
+
+    field.addEventListener("click", (event) => {
+      event.stopPropagation();
+      closeAllDropdowns(field);
+      setOpen(field, !field.classList.contains("active"));
+    });
+    field.addEventListener("keydown", (event) => {
+      const open = field.classList.contains("active");
+      if (event.key === "Escape" && open) {
+        setOpen(field, false);
+        field.focus({ preventScroll: true });
+      } else if (event.key === "Enter" || event.key === " ") {
+        const item = event.target.closest('[role="option"]');
+        if (item) {
+          item.click();
+        } else {
+          field.click();
+          if (!open) (menu.querySelector(".selected") || menu.firstElementChild)?.focus();
         }
+      } else if (event.key === "Tab" && open) {
+        setOpen(field, false);
+        field.focus({ preventScroll: true });
+        return;
+      } else {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+    });
+  }
+
+  function setOpen(field, open) {
+    field.classList.toggle("active", open);
+    field.setAttribute("aria-expanded", String(open));
+  }
+
+  function closeAllDropdowns(excludeContainer) {
+    document.querySelectorAll(".kai-mpv-setting .multiselect-container-w0c9l.active")
+      .forEach((field) => {
+        if (field !== excludeContainer) setOpen(field, false);
       });
   }
 
@@ -829,69 +846,82 @@
   // INJECTION LOGIC
   // ═══════════════════════════════════════════════════════════════════════════
 
-  /**
-   * Find the Target section (Player) by searching for its specific title class
-   * This avoids reliance on parent container classes which might vary.
-   */
-  function findTargetSection() {
-    const titles = document.querySelectorAll(".section-title-Nt71Z");
-    for (const title of titles) {
-      if (title.textContent.trim() === TARGET_SECTION_LABEL) {
-        // The title is a direct child of the section container in the user's HTML
-        return title.closest(".section-container-twzKQ");
-      }
-    }
-    return null;
-  }
+  // Each native category is in its own section. Target its header, never a
+  // matching option or menu item. The browser language may differ from Kai's.
+  function injectSettings() {
+    const content = document.querySelector(SETTINGS_CONTAINER_SELECTOR);
+    if (!content) return;
+    const headers = Array.from(content.querySelectorAll(
+      ".section-category-container-EOuS0:not(.kai-mpv-setting) > .label-FFamJ",
+    ));
+    const category = (en, pt) => headers.find((el) =>
+      [en, pt].includes(el.textContent.trim()),
+    )?.parentElement;
+    const audio = category("Audio", "Áudio");
+    const subtitles = category("Subtitles", "Legendas");
+    const advanced = category("Advanced", "Avançado");
+    const controls = category("Controls", "Controles");
+    const controlsSection = controls?.closest(".section-container-twzKQ");
+    if (!controlsSection || !advanced || !audio || !subtitles) return;
 
-  /**
-   * Inject all MPV settings into Target section
-   */
-  function injectSettings(targetSection) {
-    // Check if already injected
-    if (targetSection.querySelector(".kai-mpv-setting")) {
-      return;
-    }
+    const portuguese = controls.textContent.trim() === "Controles";
+    const locale = portuguese ? "pt-BR" : "en";
+    if (content.querySelector(".kai-mpv-section")?.lang === locale) return;
+    // Native labels can switch in place, without a route change.
+    content.querySelectorAll(".kai-mpv-section, .kai-mpv-setting").forEach((el) => el.remove());
 
-    const injectionFragment = document.createDocumentFragment();
+    const t = (en, pt) => portuguese ? pt : en;
+    const presets = (items) => portuguese
+      ? items.map(({ value, pt }) => ({ value, label: pt }))
+      : items;
+    const languages = portuguese ? portugueseLanguages() : ISO_LANGUAGES;
 
     // 1. Display & Color Section
     const visualHeader = createSectionHeader(
-      "Display & Color",
+      t("Display & Color", "Imagem e cor"),
       `<svg class="icon-REQkK" viewBox="0 0 24 24" fill="none"><path d="M12 17V21M8 21H16M6.2 17H17.8C18.9201 17 19.4802 17 19.908 16.782C20.2843 16.5903 20.5903 16.2843 20.782 15.908C21 15.4802 21 14.9201 21 13.8V6.2C21 5.0799 21 4.51984 20.782 4.09202C20.5903 3.71569 20.2843 3.40973 19.908 3.21799C19.4802 3 18.9201 3 17.8 3H6.2C5.0799 3 4.51984 3 4.09202 3.21799C3.71569 3.40973 3.40973 3.71569 3.21799 4.09202C3 4.51984 3 5.07989 3 6.2V13.8C3 14.9201 3 15.4802 3.21799 15.908C3.40973 16.2843 3.71569 16.5903 4.09202 16.782C4.51984 17 5.07989 17 6.2 17Z" stroke="#000000" stroke-width="2" stroke-linecap="round" style="stroke: currentcolor;"/></svg>`,
     );
-    injectionFragment.appendChild(visualHeader);
 
     // 1a. Picture Mode
     const colorDropdown = createDropdownOption(
-      "Picture Mode",
-      "Select a predefined color and contrast profile for SDR content.",
-      COLOR_PROFILES,
+      t("Picture Mode", "Modo de imagem"),
+      t(
+        "Select a predefined color and contrast profile for SDR content.",
+        "Escolha as cores e o contraste para vídeos em SDR.",
+      ),
+      presets(COLOR_PROFILES),
       getColorProfile(),
       setColorProfile,
     );
-    injectionFragment.appendChild(colorDropdown);
 
     // 1b. HDR Passthrough
     const hdrToggle = createToggleOption(
-      "HDR Passthrough",
-      "Direct HDR output to avoid SDR conversion and tonemapping.",
+      t("HDR Passthrough", "Saída HDR direta"),
+      t(
+        "Direct HDR output to avoid SDR conversion and tonemapping.",
+        "Envia o vídeo em HDR à tela sem convertê-lo para SDR.",
+      ),
       getHdrPassthrough(),
       setHdrPassthrough,
     );
     // HDR Warning (Appended INSIDE the toggle container)
     const hdrNote = createNote(
       "warning",
-      "<strong>Warning:</strong> Enable only if your monitor or TV supports HDR.",
+      t(
+        "<strong>Warning:</strong> Enable only if your monitor or TV supports HDR.",
+        "<strong>Atenção.</strong> Ative apenas em monitores ou TVs com HDR.",
+      ),
     );
     hdrToggle.appendChild(hdrNote);
-    injectionFragment.appendChild(hdrToggle);
 
     // 1b-2. HDR Target Peak (only active when HDR Passthrough is ON)
     const isHdrEnabled = getHdrPassthrough();
     const hdrTargetPeakInput = createTextInput(
-      "HDR Target Peak (nits)",
-      "Set your display's peak brightness. Leave 'auto' for automatic detection.",
+      t("HDR Target Peak (nits)", "Brilho máximo em HDR (nits)"),
+      t(
+        "Set your display's peak brightness. Leave 'auto' for automatic detection.",
+        "Informe o brilho máximo da tela ou use 'auto' para detectar o valor.",
+      ),
       safeGet(STORAGE_KEYS.HDR_TARGET_PEAK, "auto"),
       (val) => {
         safeSet(STORAGE_KEYS.HDR_TARGET_PEAK, val);
@@ -900,14 +930,12 @@
       "auto",
       !isHdrEnabled, // Disabled if HDR Passthrough is OFF
     );
-    injectionFragment.appendChild(hdrTargetPeakInput);
 
     // Link HDR toggle to enable/disable target-peak input
     const originalHdrOnChange = hdrToggle.querySelector(
       ".toggle-container-lZfHP",
     );
     if (originalHdrOnChange) {
-      const originalClickHandler = originalHdrOnChange.onclick;
       originalHdrOnChange.addEventListener("click", () => {
         const newHdrState = originalHdrOnChange.classList.contains("checked");
         hdrTargetPeakInput.setDisabled(!newHdrState);
@@ -916,65 +944,82 @@
 
     // 1c. ICC Profile Support
     const iccToggle = createToggleOption(
-      "Use ICC Profile",
-      "Apply the display’s ICC color profile if available. Disable to use raw sRGB output.",
+      t("Use ICC Profile", "Usar perfil ICC"),
+      t(
+        "Apply the display’s ICC color profile if available. Disable to use raw sRGB output.",
+        "Aplica as cores calibradas da tela, quando disponíveis. Desative para usar sRGB.",
+      ),
       getIccProfile(),
       setIccProfile,
     );
     // ICC Info Note (Appended INSIDE the toggle container)
     const iccNote = createNote(
       "info",
-      "<strong>Note:</strong> Recommended only for calibrated displays.",
+      t(
+        "<strong>Note:</strong> Recommended only for calibrated displays.",
+        "Recomendado apenas para telas calibradas.",
+      ),
     );
     iccToggle.appendChild(iccNote);
-    injectionFragment.appendChild(iccToggle);
 
     // 1d. Ultrawide Zoom
     const ultrawideToggle = createToggleOption(
-      "Ultrawide Zoom",
-      "Zooms video to fill screen (Removes black bars on 21:9 content). Warning: Crops image on 16:9 content.",
+      t("Ultrawide Zoom", "Zoom ultrawide"),
+      t(
+        "Zooms video to fill screen (Removes black bars on 21:9 content). Warning: Crops image on 16:9 content.",
+        "Remove as barras pretas em vídeos 21:9. Em vídeos 16:9, parte da imagem ficará fora da tela.",
+      ),
       getUltrawideZoom(),
       (val) => {
         setUltrawideZoom(val);
         sendConfigUpdate();
       },
     );
-    injectionFragment.appendChild(ultrawideToggle);
 
     // 2. Anime Enhancements section header
     const animeHeader = createSectionHeader(
-      "Anime Enhancements",
+      t("Anime Enhancements", "Melhorias para anime"),
       `<svg class="icon-REQkK" viewBox="0 0 24 24" fill="none"><path d="M19 3V7M17 5H21M19 17V21M17 19H21M10 5L8.53001 8.72721C8.3421 9.20367 8.24814 9.4419 8.10427 9.64278C7.97675 9.82084 7.82084 9.97675 7.64278 10.1043C7.4419 10.2481 7.20367 10.3421 6.72721 10.53L3 12L6.72721 13.47C7.20367 13.6579 7.4419 13.7519 7.64278 13.8957C7.82084 14.0233 7.97675 14.1792 8.10427 14.3572C8.24814 14.5581 8.3421 14.7963 8.53001 15.2728L10 19L11.47 15.2728C11.6579 14.7963 11.7519 14.5581 11.8957 14.3572C12.0233 14.1792 12.1792 14.0233 12.3572 13.8957C12.5581 13.7519 12.7963 13.6579 13.2728 13.47L17 12L13.2728 10.53C12.7963 10.3421 12.5581 10.2481 12.3572 10.1043C12.1792 9.97675 12.0233 9.82084 11.8957 9.64278C11.7519 9.4419 11.6579 9.20367 11.47 8.72721L10 5Z" stroke="#000000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="stroke: currentcolor;"/></svg>`,
     );
-    injectionFragment.appendChild(animeHeader);
 
     // 3. Anime4K preset dropdown
     const anime4kDropdown = createDropdownOption(
-      "Anime4K Shaders",
-      "GLSL shaders for upscaling and enhancement.",
-      ANIME4K_PRESETS,
+      t("Anime4K Shaders", "Filtros Anime4K"),
+      t(
+        "GLSL shaders for upscaling and enhancement.",
+        "Usa filtros GLSL para aumentar a resolução e melhorar os detalhes.",
+      ),
+      presets(ANIME4K_PRESETS),
       getAnime4kPreset(),
       setAnime4kPreset,
     );
     // Anime4K Info Note
     const anime4kNote = createNote(
       "info",
-      "<strong>Note:</strong> Higher presets significantly increase GPU usage.",
+      t(
+        "<strong>Note:</strong> Higher presets significantly increase GPU usage.",
+        "Os modos de maior qualidade exigem mais da placa de vídeo.",
+      ),
     );
     anime4kDropdown.appendChild(anime4kNote);
-    injectionFragment.appendChild(anime4kDropdown);
 
     // 4. SVP toggle
     const svpToggle = createToggleOption(
-      "SVP Frame Interpolation",
-      "Generate in‑between frames for smoother motion.",
+      t("SVP Frame Interpolation", "Interpolação de quadros com SVP"),
+      t(
+        "Generate in‑between frames for smoother motion.",
+        "Cria quadros intermediários para suavizar o movimento.",
+      ),
       getSvpEnabled(),
       setSvpEnabled,
     );
     // SVP Warning Note
     const svpNote = createNote(
       "warning",
-      "<strong>Warning:</strong> High CPU and GPU load. May cause stutter on weaker systems when combined with stronger shaders.",
+      t(
+        "<strong>Warning:</strong> High CPU and GPU load. May cause stutter on weaker systems when combined with stronger shaders.",
+        "Filtros mais pesados combinados com o SVP podem causar travamentos.",
+      ),
     );
     svpToggle.appendChild(svpNote);
 
@@ -985,7 +1030,8 @@
     // Helper to wrap content in a Stremio-style section container (Card)
     function wrapInSection(header, ...elements) {
       const wrapper = document.createElement("div");
-      wrapper.className = "section-container-twzKQ";
+      wrapper.className = "section-container-twzKQ kai-mpv-section";
+      wrapper.lang = locale;
       // Prevent double spacing issues when nested
       wrapper.style.marginBottom = "0";
 
@@ -1021,9 +1067,9 @@
     // 1. Audio Preset Dropdown
     audioFrag.appendChild(
       createDropdownOption(
-        "Audio Profile",
-        "Select a preferred audio processing mode.",
-        AUDIO_PRESETS,
+        t("Audio Profile", "Perfil de áudio"),
+        t("Select a preferred audio processing mode.", "Escolha como o som será processado."),
+        presets(AUDIO_PRESETS),
         getAudioPreset(),
         (val) => {
           setAudioPreset(val);
@@ -1034,8 +1080,11 @@
 
     audioFrag.appendChild(
       createToggleOption(
-        "Match Audio to Original Language",
-        "Prioritize audio tracks that match the title's metadata language.",
+        t("Match Audio to Original Language", "Preferir áudio original"),
+        t(
+          "Prioritize audio tracks that match the title's metadata language.",
+          "Dá prioridade às faixas no idioma original informado na ficha do título.",
+        ),
         safeGet(STORAGE_KEYS.MATCH_AUDIO, false),
         (val) => {
           safeSet(STORAGE_KEYS.MATCH_AUDIO, val);
@@ -1051,28 +1100,37 @@
     ]);
     audioFrag.appendChild(
       createMultiSelect(
-        "Audio Reject Keywords",
-        "Ignore audio tracks containing these keywords.",
-        AUDIO_REJECT_PRESETS,
+        t("Audio Reject Keywords", "Ignorar áudio por palavra-chave"),
+        t(
+          "Ignore audio tracks containing these keywords.",
+          "Ignora faixas que tenham estas palavras no nome.",
+        ),
+        presets(AUDIO_REJECT_PRESETS),
         currentRejectAudioKw,
         (val) => {
           safeSet(STORAGE_KEYS.REJECT_AUDIO_KEYWORDS, val);
           sendConfigUpdate();
         },
         true, // Enable Select All
+        portuguese,
       ),
     );
     const currentRejectAudio = safeGet(STORAGE_KEYS.REJECT_AUDIO, []);
     audioFrag.appendChild(
       createMultiSelect(
-        "Rejected Audio Languages",
-        "Audio tracks with these languages will be ignored.",
-        ISO_LANGUAGES,
+        t("Rejected Audio Languages", "Idiomas de áudio ignorados"),
+        t(
+          "Audio tracks with these languages will be ignored.",
+          "Não seleciona faixas de áudio nestes idiomas.",
+        ),
+        languages,
         currentRejectAudio,
         (val) => {
           safeSet(STORAGE_KEYS.REJECT_AUDIO, val);
           sendConfigUpdate();
         },
+        false,
+        portuguese,
       ),
     );
 
@@ -1080,8 +1138,11 @@
     const subFrag = document.createDocumentFragment();
     subFrag.appendChild(
       createToggleOption(
-        "Use Forced Subs for Native Audio",
-        "Enable forced subtitles matching the selected audio language.",
+        t("Use Forced Subs for Native Audio", "Legendas forçadas no idioma do áudio"),
+        t(
+          "Enable forced subtitles matching the selected audio language.",
+          "Ativa as legendas forçadas que correspondem ao áudio escolhido.",
+        ),
         safeGet(STORAGE_KEYS.USE_FORCED_SUBS, false),
         (val) => {
           safeSet(STORAGE_KEYS.USE_FORCED_SUBS, val);
@@ -1103,37 +1164,39 @@
       "translation",
     ]);
     const currentRejectSubKw = removeManagedSubtitleKeywords(storedRejectSubKw);
-    if (
-      !Array.isArray(storedRejectSubKw) ||
-      currentRejectSubKw.length !== storedRejectSubKw.length
-    ) {
-      safeSet(STORAGE_KEYS.REJECT_SUB_KEYWORDS, currentRejectSubKw);
-    }
     subFrag.appendChild(
       createMultiSelect(
-        "Subtitle Reject Keywords",
-        "Ignore matching labels during automatic selection; saved choices override this list.",
-        SUB_REJECT_PRESETS,
+        t("Subtitle Reject Keywords", "Ignorar legendas por palavra-chave"),
+        t(
+          "Ignore matching labels during automatic selection; saved choices override this list.",
+          "Ignora estas palavras na seleção automática. Suas escolhas salvas têm prioridade.",
+        ),
+        presets(SUB_REJECT_PRESETS),
         currentRejectSubKw,
         (val) => {
           safeSet(STORAGE_KEYS.REJECT_SUB_KEYWORDS, val);
           sendConfigUpdate();
         },
         true, // Enable Select All
+        portuguese,
       ),
     );
     const currentRejectSubs = safeGet(STORAGE_KEYS.REJECT_SUBS, []);
     subFrag.appendChild(
       createMultiSelect(
-        "Rejected Subtitle Languages",
-        "Subtitle tracks with these languages will be ignored.",
-        ISO_LANGUAGES,
+        t("Rejected Subtitle Languages", "Idiomas de legenda ignorados"),
+        t(
+          "Subtitle tracks with these languages will be ignored.",
+          "Não seleciona legendas nestes idiomas.",
+        ),
+        languages,
         currentRejectSubs,
         (val) => {
           safeSet(STORAGE_KEYS.REJECT_SUBS, val);
           sendConfigUpdate();
         },
         false, // No Select All
+        portuguese,
       ),
     );
 
@@ -1141,8 +1204,11 @@
     const skipFrag = document.createDocumentFragment();
     skipFrag.appendChild(
       createToggleOption(
-        "Auto Skip Intro/Outro",
-        "Automatically skip detected intros and outros without asking.",
+        t("Auto Skip Intro/Outro", "Pular abertura e encerramento"),
+        t(
+          "Automatically skip detected intros and outros without asking.",
+          "Pula automaticamente os trechos identificados, sem pedir confirmação.",
+        ),
         safeGet(STORAGE_KEYS.AUTO_SKIP, false),
         (val) => {
           safeSet(STORAGE_KEYS.AUTO_SKIP, val);
@@ -1152,8 +1218,11 @@
     );
     skipFrag.appendChild(
       createToggleOption(
-        "Show Skip Notifications",
-        "Show a popup when skippable content is detected.",
+        t("Show Skip Notifications", "Avisar quando for possível pular"),
+        t(
+          "Show a popup when skippable content is detected.",
+          "Exibe um aviso ao detectar uma abertura ou um encerramento.",
+        ),
         safeGet(STORAGE_KEYS.SHOW_NOTIFICATIONS, true),
         (val) => {
           safeSet(STORAGE_KEYS.SHOW_NOTIFICATIONS, val);
@@ -1163,8 +1232,11 @@
     );
     skipFrag.appendChild(
       createToggleOption(
-        "Show Profile OSD Messages",
-        "Display profile information (e.g., Anime • HDR) on video load.",
+        t("Show Profile OSD Messages", "Mostrar perfil ao iniciar o vídeo"),
+        t(
+          "Display profile information (e.g., Anime • HDR) on video load.",
+          "Exibe o perfil de reprodução, como Anime ou HDR, ao carregar o vídeo.",
+        ),
         safeGet(STORAGE_KEYS.OSD_PROFILE_MESSAGES, true),
         (val) => {
           safeSet(STORAGE_KEYS.OSD_PROFILE_MESSAGES, val);
@@ -1173,8 +1245,11 @@
       ),
     );
     const svpGlobalToggle = createToggleOption(
-      "Use SVP for all content",
-      "Applies motion interpolation to movies and TV series, not just anime.",
+      t("Use SVP for all content", "Usar SVP em todos os vídeos"),
+      t(
+        "Applies motion interpolation to movies and TV series, not just anime.",
+        "Também suaviza o movimento em filmes e séries.",
+      ),
       getSvpGlobal(),
       (val) => {
         setSvpGlobal(val);
@@ -1183,14 +1258,20 @@
     );
     const svpGlobalNote = createNote(
       "warning",
-      "<strong>Warning:</strong> High CPU/GPU load on high bitrate and 4K live-action content. Requires high-end hardware.",
+      t(
+        "<strong>Warning:</strong> High CPU/GPU load on high bitrate and 4K live-action content. Requires high-end hardware.",
+        "Vídeos em 4K ou com alta taxa de bits exigem um processador e uma placa de vídeo potentes.",
+      ),
     );
     svpGlobalToggle.appendChild(svpGlobalNote);
     skipFrag.appendChild(svpGlobalToggle);
     skipFrag.appendChild(
       createToggleOption(
-        "Use Vulkan Rendering",
-        "Use Vulkan GPU API with async compute/transfer. Requires restart.",
+        t("Use Vulkan Rendering", "Renderizar com Vulkan"),
+        t(
+          "Use Vulkan GPU API with async compute/transfer. Requires restart.",
+          "Usa Vulkan para processar e transferir dados em paralelo. Requer reinicialização.",
+        ),
         safeGet(STORAGE_KEYS.VULKAN_API, false),
         (val) => {
           safeSet(STORAGE_KEYS.VULKAN_API, val);
@@ -1198,7 +1279,10 @@
           // Show restart prompt
           if (
             confirm(
-              "Vulkan mode change requires an app restart to take effect. Restart now?",
+              t(
+                "Vulkan mode change requires an app restart to take effect. Restart now?",
+                "É preciso reiniciar o app para aplicar a alteração do Vulkan. Reiniciar agora?",
+              ),
             )
           ) {
             location.reload();
@@ -1211,161 +1295,41 @@
     // INJECTION
     // ─────────────────────────────────────────────────────────────────────────
 
-    // 1. Inject Display/Anime SECTIONS between Audio and "Controls"
-    // 2. Inject Smart Track ITEMS inside "Audio" and "Subtitles" sections
-    // 3. Inject Skip ITEMS inside a new "Playback" section (or append to Audio?)
-    //    Actually, reusing "Audio" or creating a new "Skip" header is complex.
-    //    Let's inject a new "Skip" Group.
-
-    const allLabels = Array.from(document.querySelectorAll(".label-FFamJ"));
-
-    // Find Containers
-    // The structure is usually label -> option-name -> option-container -> section-category -> section-container(root)
-    // But "Audio" and "Subtitles" are HEADERS of the section-container.
-    // wait, "Player" is the section TITLE. "Audio" is a CATEGORY LABEL inside the Player section.
-    // Let's find the `section-category-container-EOuS0` that contains "Audio" text.
-
-    // Helper to inject AFTER a header's options but BEFORE the next header
-    const injectIntoSection = (headerNode, fragment) => {
-      if (!headerNode || !headerNode.parentNode) return;
-      const container = headerNode.parentNode; // section-container
-
-      // Find the next header (sibling of current header)
-      let nextSibling = headerNode.nextSibling;
-      // Skip over options (section-category-container check)
-      while (nextSibling) {
-        if (
-          nextSibling.classList &&
-          nextSibling.classList.contains("section-category-container-EOuS0")
-        ) {
-          break;
-        }
-        nextSibling = nextSibling.nextSibling;
+    // Keep native rows and other extensions in place.
+    function appendOptions(header, fragment) {
+      let next = header.nextElementSibling;
+      while (next && !next.matches(".section-category-container-EOuS0")) {
+        next = next.nextElementSibling;
       }
-
-      // Insert before the next header (or at end if no next header)
-      if (nextSibling) {
-        container.insertBefore(fragment, nextSibling);
-      } else {
-        container.appendChild(fragment);
-      }
-    };
-
-    let audioHeaderInfo = null;
-    let subtitleHeaderInfo = null;
-    let advancedHeaderInfo = null;
-    let controlsContainer = null;
-
-    for (const label of allLabels) {
-      const text = label.textContent.trim();
-      if (text === "Audio") {
-        // This label is likely inside the header div
-        audioHeaderInfo = label.closest(".section-category-container-EOuS0");
-      }
-      if (text === "Subtitles") {
-        subtitleHeaderInfo = label.closest(".section-category-container-EOuS0");
-      }
-      if (text === "Advanced") {
-        advancedHeaderInfo = label.closest(".section-category-container-EOuS0");
-      }
-      if (text === "Controls") {
-        controlsContainer = label.closest(".section-container-twzKQ");
-      }
+      header.parentNode.insertBefore(fragment, next);
     }
 
-    if (audioHeaderInfo) {
-      injectIntoSection(audioHeaderInfo, audioFrag);
-      console.log("[MPV Settings] Injected Smart Audio Settings");
-    }
-    if (subtitleHeaderInfo) {
-      injectIntoSection(subtitleHeaderInfo, subFrag);
-      console.log("[MPV Settings] Injected Smart Subtitle Settings");
-    }
-    if (advancedHeaderInfo) {
-      injectIntoSection(advancedHeaderInfo, skipFrag);
-      console.log("[MPV Settings] Injected Notify Skip Settings");
-    }
-
-    if (controlsContainer) {
-      // Inject Custom Sections BEFORE Controls
-      const parent = controlsContainer.parentNode;
-      parent.insertBefore(displaySection, controlsContainer);
-      parent.insertBefore(animeSection, controlsContainer);
-      console.log("[MPV Settings] Injected Custom Sections (Display/Anime)");
-    } else {
-      // Fallback append
-      if (targetSection) {
-        targetSection.appendChild(displaySection);
-        targetSection.appendChild(animeSection);
-      }
-    }
-
-    // Event listener moved to top level to prevent duplication
-
-    console.log("[MPV Settings] Settings injected (Wrapped Mode)");
+    appendOptions(audio, audioFrag);
+    appendOptions(subtitles, subFrag);
+    appendOptions(advanced, skipFrag);
+    controlsSection.before(displaySection, animeSection);
   }
 
-  /**
-   * Ensure custom CSS is injected
-   */
-  function ensureStyles() {
-    if (!document.getElementById("kai-settings-ui-css") && document.head) {
-      const link = document.createElement("link");
-      link.id = "kai-settings-ui-css";
-      link.rel = "stylesheet";
-      link.href = "webmods/Theme/settings-ui.css";
-      document.head.appendChild(link);
-    }
-  }
-
-  /**
-   * Observe DOM for changes and attempt injection
-   */
-  /**
-   * Observe DOM for changes and attempt injection (Debounced)
-   */
+  // Only monitor the settings route. Native language changes update text nodes.
   function observeSettings() {
-    ensureStyles(); // Inject CSS when we start observing/initializing
-
-    let debounceTimer = null;
+    let timer;
     const observer = new MutationObserver(() => {
-      if (debounceTimer) return;
-
-      debounceTimer = setTimeout(() => {
-        debounceTimer = null;
-
-        // Ensure we are still on options page (basic check)
-        const settingsContent = document.querySelector(
-          SETTINGS_CONTAINER_SELECTOR,
-        );
-        if (!settingsContent) return; // Optimization: Don't scan if container missing
-
-        // We search for Controls label to trigger injection
-        if (!document.querySelector(".kai-mpv-setting")) {
-          const controlsLabel = Array.from(
-            document.querySelectorAll(".label-FFamJ"),
-          ).find((l) => l.textContent.trim() === "Controls");
-
-          if (controlsLabel) {
-            const target = findTargetSection();
-            if (target || controlsLabel) {
-              injectSettings(target);
-            }
-          }
-        }
-      }, 50); // 50ms Debounce
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        injectSettings();
+      }, 50);
     });
-
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-
-    // Also check immediately
-    const targetSection = findTargetSection();
-    if (targetSection) {
-      injectSettings(targetSection);
-    }
+    const onRoute = () => {
+      observer.disconnect();
+      clearTimeout(timer);
+      timer = null;
+      if (!location.hash.startsWith("#/settings")) return;
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      injectSettings();
+    };
+    window.addEventListener("hashchange", onRoute);
+    onRoute();
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -1444,7 +1408,7 @@
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", observeSettings);
   } else {
-    observeSettings();
+    queueMicrotask(observeSettings);
   }
 
   // Storage listener for live reactivity (Wizard Support)
