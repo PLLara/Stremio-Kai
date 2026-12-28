@@ -43,6 +43,11 @@
     // ─── KEYBOARD PLAYER CONTROLS ──────────────────────────────────
     { type: "header", name: "Keyboard — Player Controls", icon: "keyboard" },
     {
+      name: "Baixar torrent",
+      keys: ["Ctrl", "+", "D"],
+      description: "Baixa, pausa ou retoma o vídeo em Vídeos / Stremio Kai.",
+    },
+    {
       name: "Quick Exit",
       keys: ["Q"],
       description: "Instantly closes the app while watching content.",

@@ -119,6 +119,14 @@ winget uninstall Allecsc.StremioKai
   
 4. Double-click `stremio.exe`. Log in to your account and enjoy the premium experience.
 
+### Download a torrent for offline viewing (Windows)
+
+Use the portable Kai build with the modified `portable_config` folder and `Assistir offline.cmd` beside `stremio.exe`. Open a local torrent, wait for playback to start and click **Baixar** in the player or press **Ctrl+D**. You can pause playback and minimize Kai. Keep Kai running until the download finishes.
+
+Use the same control to pause a download. Reopen the same torrent and file to resume it. The player saves one video at a time to `%USERPROFILE%\Videos\Stremio Kai` and leaves unfinished files with a `.part` extension. The original file includes embedded tracks. External subtitles are separate.
+
+Run **Assistir offline.cmd** to select a saved video and play it with the bundled MPV, even when Kai is closed. This feature uses the local Stremio torrent server on port 11470. Direct links, remote servers and transcoded streams are unsupported.
+
 ### 🔧 Configuration & Usage:
 * **🔌 Plug-and-Play:** Scripts and configurations are custom-tuned to work out of the box. No manual setup is required.
 * **⚙️ UI-First Settings:** All customization options are now accessible through the Settings page—no need to edit config files.

@@ -1,0 +1,20 @@
+#kai-predownload {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 1rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid #ffffff55;
+  border-radius: 2rem;
+  background: #171421b3;
+  color: white;
+  font: 600 1.1rem "Nata Sans", sans-serif;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#kai-predownload:is(:focus-visible, :hover) {
+  background: var(--primary-accent-color, #6944c3);
+  border-color: white;
+}
