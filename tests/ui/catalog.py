@@ -85,6 +85,18 @@ def scenario(page, scripts, shell, case):
             page.wait_for_function("i => document.activeElement === document.querySelectorAll("
                                    "'.kai-rail-controls button')[i]", arg=1-direction)
             assert buttons.nth(direction).is_disabled()
+        positions = page.evaluate("""() => {
+            const movie = {...fixtureTitles[0], network:{name:"Canal ".repeat(30)},
+                genres:Array.from({length:25}, (_, i) => "Gênero " + i)};
+            HeroPlugin.UI.updateHeroContent(movie, false);
+            const rows = [document.querySelector('#heroMetaRow'),
+                document.querySelector('.hero-tags-track')];
+            for (const row of rows) row.scrollLeft = row.scrollWidth;
+            const before = rows.map(row => row.scrollLeft);
+            HeroPlugin.UI.updateHeroContent({...movie, title:"Outro filme"}, false);
+            return [before, rows.map(row => row.scrollLeft)];
+        }""")
+        assert min(positions[0]) > 0 and positions[1] == [0, 0], positions
         for background in ("https://kai.invalid/broken", None):
             page.evaluate("""url => HeroPlugin.UI.updateHeroContent(
                 {...fixtureTitles[0], background:url}, false)""", background)

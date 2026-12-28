@@ -133,7 +133,6 @@ window.HeroPlugin = window.HeroPlugin || {};
       });
       if (html) row.insertAdjacentHTML("beforeend", html);
     }
-    row.scrollLeft = 0;
   }
 
   const standardGenres = new Set([
@@ -158,7 +157,6 @@ window.HeroPlugin = window.HeroPlugin || {};
         : "#/search?search=" + encodeURIComponent(genre);
       track.append(link);
     }
-    track.scrollLeft = 0;
   }
 
   // The native preview already has the right links, progress and menu actions.
@@ -361,6 +359,12 @@ window.HeroPlugin = window.HeroPlugin || {};
     updateHeroContent(title, animate = true) {
       const root = this.root;
       if (!root?.isConnected || !title) return;
+      // Reset the previous slide before changing any DOM. Setting scrollLeft
+      // after populating each row would force layout mid-render.
+      const meta = root.querySelector("#heroMetaRow");
+      const tags = root.querySelector(".hero-tags-track");
+      if (meta.childElementCount) meta.scrollLeft = 0;
+      if (tags.childElementCount) tags.scrollLeft = 0;
       const info = details(title);
       const image = root.querySelector("#heroImage");
       // Never leave a broken image or the preceding film's artwork under a new title.
@@ -376,8 +380,8 @@ window.HeroPlugin = window.HeroPlugin || {};
       const heading = root.querySelector("#heroLogo");
       heading.pendingLogo = null;
       renderLogo(heading, title, info.name);
-      renderMetadata(root.querySelector("#heroMetaRow"), title, info);
-      renderGenres(root.querySelector(".hero-tags-track"), title, info.type);
+      renderMetadata(meta, title, info);
+      renderGenres(tags, title, info.type);
       root.querySelector("#heroDescription").textContent = info.synopsis;
       const action = root.querySelector(".hero-overlay-button-watch");
       const label = !info.id ? "Buscar título" : info.type === "series" ? "Ver episódios" : "Ver filme";
