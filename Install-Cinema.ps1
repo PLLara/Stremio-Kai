@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Build a separate portable Kai Cinema installation from the official 4.8.0 archive.
 .EXAMPLE
@@ -31,7 +31,7 @@ foreach ($required in 'stremio.exe','python.exe','pythonw.exe','portable_config\
 foreach ($subfolder in 'portable_config\webmods', 'portable_config\scripts\predownload') {
     $source = Join-Path $PSScriptRoot $subfolder
     foreach ($item in Get-ChildItem -LiteralPath $source -File -Recurse) {
-        if ($item.Extension -notin '.js','.css','.py','.lua') { continue }
+        if ($item.Extension -notin '.js','.css','.py','.lua','.ps1','.xaml') { continue }
         $relative = $item.FullName.Substring($PSScriptRoot.Length+1)
         $destinationFile = Join-Path $app $relative
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destinationFile))

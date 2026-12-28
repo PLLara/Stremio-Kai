@@ -129,14 +129,20 @@ def browse():
         $pick.RestoreDirectory = $true
         if ($pick.ShowDialog() -eq 'OK') { [Console]::Write($pick.FileName) }
     """
-    result = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-STA", "-Command",
-         "[Console]::OutputEncoding = [Text.Encoding]::UTF8; " + picker],
-        env={**os.environ, "KAI_VIDEOS": str(FOLDER),
-             "KAI_FILTER": "Videos|" + ";".join("*." + ext for ext in VIDEO_TYPES)},
-        stdout=subprocess.PIPE, encoding="utf-8-sig", check=True,
-        creationflags=subprocess.CREATE_NO_WINDOW,
-    )
+    def select(*command):
+        return subprocess.run(
+            ["powershell.exe", "-NoProfile", "-STA", *command],
+            env={**os.environ, "KAI_VIDEOS": str(FOLDER),
+                 "KAI_FILTER": "Videos|" + ";".join("*." + ext for ext in VIDEO_TYPES)},
+            stdout=subprocess.PIPE, encoding="utf-8-sig", check=True,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+
+    try:
+        result = select("-File", str(Path(__file__).with_name("Library.ps1")))
+    except subprocess.CalledProcessError:
+        # Keep the original dialog available if WPF or local scripts are unavailable.
+        result = select("-Command", "[Console]::OutputEncoding = [Text.Encoding]::UTF8; " + picker)
     if not result.stdout:
         return  # Dialog cancelled.
     selected = Path(result.stdout)

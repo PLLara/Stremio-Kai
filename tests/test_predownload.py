@@ -136,6 +136,19 @@ class PredownloadTests(unittest.TestCase):
             mpv = Path(download.__file__).resolve().parents[2] / "mpv" / "mpv.exe"
             play.assert_called_once_with([str(mpv), "--no-config", "--", str(video)])
 
+    def test_fallback_if_native_library_is_unavailable(self):
+        with patch.object(download, "FOLDER", self.folder), \
+                patch.object(download.subprocess, "CREATE_NO_WINDOW", 0, create=True), \
+                patch.object(download.subprocess, "run") as dialog, \
+                patch.object(download.subprocess, "Popen") as play:
+            dialog.side_effect = [download.subprocess.CalledProcessError(1, "powershell.exe"),
+                                  download.subprocess.CompletedProcess([], 0, stdout="")]
+            download.browse()
+            self.assertEqual(dialog.call_count, 2)
+            self.assertIn("-File", dialog.call_args_list[0].args[0])
+            self.assertIn("-Command", dialog.call_args_list[1].args[0])
+            play.assert_not_called()
+
     def test_reject_other_streams_and_unsafe_extensions(self):
         for url in (URL.replace("127.0.0.1", "example.org"), URL + "/stats.json",
                     "file:///movie.mp4", "http://127.0.0.1:11470/proxy/video"):

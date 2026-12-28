@@ -21,7 +21,7 @@ Abra **stremio.exe** na nova pasta. A instalação tem perfil próprio. Na prime
 1. Inicie no player interno um vídeo que você tenha permissão para baixar, usando um torrent do servidor local do Kai.
 2. Clique em **Baixar** ou pressione **Ctrl+D**. Você pode pausar a reprodução e minimizar o Kai. Mantenha o aplicativo aberto até aparecer **Salvo**.
 3. Para interromper o download, clique no percentual ou pressione **Ctrl+D**. Reabra o mesmo vídeo e escolha **Retomar** ou **Baixar** para aproveitar a parte já salva.
-4. Para assistir, use o ícone **Assistir offline** ao lado da busca. Mesmo sem internet e com o Kai fechado, abra **Assistir offline.cmd** na pasta do aplicativo. Escolha o vídeo para reproduzi-lo no MPV incluído.
+4. Para assistir, use o ícone **Assistir offline** ao lado da busca. Mesmo sem internet e com o Kai fechado, abra **Assistir offline.cmd** na pasta do aplicativo. Em **Downloads**, busque pelo título e pressione Enter ou clique duas vezes no vídeo para reproduzi-lo no MPV incluído. **Escolher outro vídeo** abre o seletor de arquivos. Se a janela de downloads não estiver disponível, o Kai tenta abrir o seletor do Windows diretamente.
 
 Os arquivos ficam em `%USERPROFILE%\Videos\Stremio Kai`. Um arquivo com final `.part` está incompleto. Excluir o arquivo parcial descarta o progresso. Há um download ativo por vez. O arquivo salvo contém as faixas internas do vídeo. Legendas externas, histórico e progresso da sessão online não acompanham o arquivo.
 
@@ -41,6 +41,10 @@ python -B tests/ui/run.py --css-order both --size 390x844 800x600 1280x720 1440x
 python -B tests/ui/catalog.py
 python -B tests/ui/popup.py
 python -B tests/ui/welcome.py
+python -B tests/ui/settings.py
+python -B tests/ui/metadata.py
+node --test tests/rate-limiter.cjs
+powershell.exe -STA -NoProfile -NonInteractive -File tests/windows_library.ps1
 ```
 
 O teste com MPV e o Python da distribuição requer a porta local 11470 livre. O teste cria um vídeo com o FFmpeg incluído, pausa o download, verifica o intervalo de retomada, compara todos os bytes e decodifica o arquivo após desligar o servidor temporário.
