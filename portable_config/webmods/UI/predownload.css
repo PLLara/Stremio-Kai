@@ -1,20 +1,47 @@
-#kai-predownload {
-  display: inline-flex;
+#kai-predownload, #kai-offline {
   flex: none;
+  display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  margin: 0 1rem;
-  padding: 0.5rem 1rem;
-  border: 1px solid #ffffff55;
-  border-radius: 2rem;
-  background: #171421b3;
-  color: white;
-  font: 600 1.1rem "Nata Sans", sans-serif;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  min-width: 40px;
+  border-radius: 9px;
+  color: var(--kai-text);
+  font: 600 15px/1 var(--kai-font);
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   pointer-events: auto;
+  transition: color 120ms ease, background 120ms ease;
 }
 
-#kai-predownload:is(:focus-visible, :hover) {
-  background: var(--primary-accent-color, #6944c3);
-  border-color: white;
+#kai-predownload {
+  padding: 0 14px;
+  margin-inline: 12px;
+  border: 1px solid rgb(255 255 255 / 36%);
+  background: rgb(11 13 16 / 70%);
+}
+
+:is(#kai-predownload,#kai-offline) svg {
+  flex: none;
+  width: 21px;
+  height: 21px;
+}
+
+:is(#kai-predownload,#kai-offline) span { font: inherit; }
+#kai-offline span:empty { display: none; }
+#kai-offline span { color: var(--kai-accent); }
+#kai-offline:is(:hover,:focus-visible) { background: var(--overlay-color); }
+#kai-predownload:is([data-icon="saved"],[data-icon="pause"]) { color: var(--kai-accent); }
+#kai-predownload:is(:hover,:focus-visible) {
+  background: var(--kai-accent);
+  color: #17120a;
+  border-color: transparent;
+}
+
+@media (max-width: 640px) {
+  #kai-predownload { margin-inline: 5px; padding: 0; }
+  #kai-predownload:not([data-icon="pause"]) span, #kai-offline span { display: none; }
+  #kai-predownload[data-icon="pause"] { padding-inline: 7px; }
+  #kai-predownload[data-icon="pause"] svg { display: none; }
 }

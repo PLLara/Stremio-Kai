@@ -17,24 +17,18 @@ window.HeroPlugin.State = {
     currentIndex: 0,
     autoRotateInterval: null,
     backgroundRefreshInterval: null,
-    isAutoRotating: true,
-    heroBannerPaused: false,
+    isAutoRotating: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    isSwitching: false,
     
     // Catalog switching state variables
     currentCatalog: savedCatalog, // 'movies' or 'anime'
     movieSeriesTitles: [],
     animeTitles: [],
     
-    // Background preloading flags
-    movieCatalogPreloaded: false,
-    animeCatalogPreloaded: false,
-
     // Initialization state
     isInitializing: false,
     initializationComplete: false,
-    retryCount: 0,
     titlesReady: false,
-    lastKnownHash: window.location.hash,
 
     fallbackTitles: [
         {
@@ -42,7 +36,7 @@ window.HeroPlugin.State = {
             title: "Breaking Bad",
             background: "https://images.metahub.space/background/large/tt0903747/img",
             logo: "https://images.metahub.space/logo/medium/tt0903747/img",
-            description: "A chemistry teacher diagnosed with inoperable lung cancer turns to manufacturing and selling methamphetamine with a former student to secure his family's future.",
+            description: "Após descobrir um câncer incurável, um professor de química se une a um ex-aluno para produzir metanfetamina e garantir o futuro da família.",
             releaseInfo: "2008-2013",
             status: "Ended",
             duration: "45 min",
@@ -55,10 +49,10 @@ window.HeroPlugin.State = {
         },
         {
             id: "tt1375666",
-            title: "Inception",
+            title: "A Origem",
             background: "https://images.metahub.space/background/large/tt1375666/img",
             logo: "https://images.metahub.space/logo/medium/tt1375666/img",
-            description: "A thief who steals corporate secrets through the use of dream-sharing technology is given the inverse task of planting an idea into a CEO's mind.",
+            description: "Um ladrão que invade sonhos para roubar segredos recebe uma missão bem diferente. Desta vez, precisa plantar uma ideia na mente de um empresário.",
             releaseInfo: "2010",
             status: null,
             duration: "148 min",
@@ -71,10 +65,10 @@ window.HeroPlugin.State = {
         },
         {
             id: "tt0468569",
-            title: "The Dark Knight",
+            title: "Batman, o Cavaleiro das Trevas",
             background: "https://images.metahub.space/background/large/tt0468569/img",
             logo: "https://images.metahub.space/logo/medium/tt0468569/img",
-            description: "When the menace known as the Joker wreaks havoc and chaos on the people of Gotham, Batman must accept one of the greatest psychological and physical tests.",
+            description: "O Coringa espalha o caos pelas ruas de Gotham e obriga Batman a enfrentar os limites das próprias convicções.",
             releaseInfo: "2008",
             status: null,
             duration: "152 min",

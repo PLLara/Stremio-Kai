@@ -1,35 +1,26 @@
-/*
-*   PLAYBACK CLOCK & ESTIMATED FINISH TIME STYLES
-*/
-
-.player-clock-eta,
-.player-clock-eta span {
-    font-size: 1.8rem !important;
-}
-
 .player-clock-eta {
-    flex-shrink: 0; /* Ensures the clock never warps/compresses on narrow screens */
-
-    padding: 0px 24px;
-    font-family: 'Nata Sans', sans-serif;
-    font-weight: 700;
-    pointer-events: none;
-    z-index: 9999;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    white-space: nowrap;
-
-    color: var(--primary-foreground-color);
-
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-    transition: opacity 0.2s ease-in-out;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+  padding-inline: 16px;
+  white-space: nowrap;
+  flex: none;
+  color: var(--kai-text);
 }
 
-.player-clock-separator {
-    color: var(--tertiary-accent-color);
+.player-clock-eta span {
+  font: 600 clamp(14px, 1.05vw, 21px)/1.3 var(--kai-font);
+  font-variant-numeric: tabular-nums;
 }
 
-.player-clock-ends {
-    opacity: 0.85;
+.player-clock-separator { color: var(--kai-accent); }
+.player-clock-ends { color: var(--kai-muted); }
+
+@media (max-width: 1024px) {
+  .player-clock-ends, .player-clock-separator { display: none !important; }
+}
+
+@media (max-width: 700px) {
+  .player-clock-eta { display: none; }
 }

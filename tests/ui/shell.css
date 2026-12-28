@@ -1,0 +1,67 @@
+/* Small offline stand-in for the native layout underneath the webmods.
+   Use --shell-css to test the exact, separately cached Kai build. */
+* {
+  box-sizing: border-box; margin: 0; padding: 0; border: 0; overflow: hidden;
+  font: inherit; background: none; text-decoration: none; color: inherit;
+}
+:root {
+  --horizontal-nav-bar-size: 5.5rem; --vertical-nav-bar-size: 6rem;
+  --primary-background-color: #0c0b11; --secondary-background-color: #1a173e;
+  --primary-foreground-color: #ffffffe6; --secondary-foreground-color: #0c0b11;
+  --primary-accent-color: #7b5bf5; --tertiary-accent-color: white;
+  --poster-shape-ratio: 1.464; --border-radius: .75rem;
+  font: 15px Arial, sans-serif; color: var(--primary-foreground-color);
+}
+@media (max-width: 1600px) { :root { font-size: 14px; } }
+html, body, #app, .routes-container, .route-container, .route-content, .board-container-DTN_b,
+.main-nav-bars-container-wNjS5, .player-container-wIELK { height: 100%; position: relative; }
+body { background: linear-gradient(41deg,var(--primary-background-color),var(--secondary-background-color)); }
+.main-nav-bars-container-wNjS5 .horizontal-nav-bar-ji5GB,
+.player-container-wIELK .nav-bar-layer-r9HT5 { position: absolute; inset: 0 0 auto; z-index: 1; }
+.main-nav-bars-container-wNjS5 .vertical-nav-bar-qGRze {
+  position: absolute; inset: var(--horizontal-nav-bar-size) auto 0 0; z-index: 1;
+}
+.main-nav-bars-container-wNjS5 .nav-content-container-zl9hQ {
+  position: absolute; inset: var(--horizontal-nav-bar-size) 0 0 var(--vertical-nav-bar-size);
+}
+.horizontal-nav-bar-container-Y_zvK {
+  display: flex; justify-content: space-between; align-items: center;
+  height: var(--horizontal-nav-bar-size); overflow: visible; padding-right: 1rem;
+}
+.logo-container-jteMT, .nav-tab-button-container-dYhs0, .button-container-xT9_L {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.logo-container-jteMT { width: var(--vertical-nav-bar-size); }
+.horizontal-nav-bar-container-Y_zvK .logo-container-jteMT { flex-direction: row; }
+.logo-oPx1q { width: 2.5rem; height: 2.5rem; }
+.buttons-container-Oc5z1 { display: flex; gap: .5rem; overflow: visible; }
+.button-container-xT9_L { width: 3.5rem; height: 3.5rem; }
+.vertical-nav-bar-container-UPAkA {
+  display: flex; flex-direction: column; gap: 1rem; width: var(--vertical-nav-bar-size); align-items: center;
+}
+.vertical-nav-bar-container-UPAkA .nav-tab-button-tW6qT { width: 4.8rem; height: 4.8rem; min-height: 3.5rem; }
+.label-BCz2f { font-size: .8rem; }
+.horizontal-nav-bar-container-Y_zvK .search-bar-h60ja { width: 30rem; height: 3.25rem; }
+.search-bar-container-asfq1 { display: flex; align-items: center; padding: 0 1rem; background: #ffffff12; }
+.search-input-IQ0ZW { flex: 1; }
+.board-container-DTN_b .board-content-container-ToQTz .board-content-nPWv1 {
+  height: 100%; width: 100%; padding: 0 1rem; overflow-y: auto;
+}
+.board-row-CoJrZ { margin: 1rem 0 2rem; overflow: visible; }
+.meta-row-container-xtlB1 .header-container-tR3Ev { display: flex; align-items: center; padding: 0 1rem; }
+.title-container-Mkwnq { font-weight: 500; flex: 1; font-size: 1.6rem; }
+.see-all-container-MoOtW { padding: .75rem 1rem; }
+.meta-items-container-qcuUA { display: flex; overflow: visible; }
+.meta-item-QFHCh { flex: 1; min-width: 0; overflow: visible; padding: 1rem; }
+.poster-container-qkw48 { position: relative; padding-top: 146.4%; }
+.poster-image-layer-KimPZ { position: absolute; inset: 0; }
+.poster-image-NiV7O { width: 100%; height: 100%; object-fit: cover; }
+.progress-bar-layer-LVYYi { position: absolute; inset: auto 0 0; background: #ccc; }
+.progress-bar-w1rNN { height: 4px; background: var(--primary-accent-color); }
+.title-bar-container-1Ba0x { height: 4rem; display: flex; align-items: center; justify-content: center; }
+.title-DGh6h { flex: 1; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1900px) { .meta-item-QFHCh:nth-child(n+9) { display: none; } }
+@media (max-width: 1600px) { .meta-item-QFHCh:nth-child(n+8) { display: none; } }
+@media (max-width: 1300px) { .meta-item-QFHCh:nth-child(n+7) { display: none; } }
+@media (max-width: 1000px) { .meta-item-QFHCh:nth-child(n+6) { display: none; } }
+@media (max-width: 800px) { .meta-item-QFHCh:nth-child(n+5) { display: none; } }

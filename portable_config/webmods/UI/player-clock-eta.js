@@ -69,7 +69,7 @@
       container.innerHTML = `
         <span class="player-clock-time" id="player-clock-time">--:--</span>
         <span class="player-clock-separator">•</span>
-        <span class="player-clock-ends" id="player-clock-ends">Ends at --:--</span>
+        <span class="player-clock-ends" id="player-clock-ends">Termina às --:--</span>
       `;
 
       state.clockElement = container;
@@ -84,11 +84,9 @@
       if (!state.clockElement) return;
 
       const now = new Date();
-      if (state.timeSpan) {
-        state.timeSpan.textContent = TimeFormatter.formatTime(
-          now,
-          state.use24Hour,
-        );
+      const current = TimeFormatter.formatTime(now, state.use24Hour);
+      if (state.timeSpan && state.timeSpan.textContent !== current) {
+        state.timeSpan.textContent = current;
       }
 
       // Try to find the video element to calculate end time
@@ -140,10 +138,8 @@
         const endTime = new Date(now.getTime() + remainingSeconds * 1000);
 
         if (state.endsSpan) {
-          state.endsSpan.textContent = `Ends at ${TimeFormatter.formatTime(
-            endTime,
-            state.use24Hour,
-          )}`;
+          const ends = `Termina às ${TimeFormatter.formatTime(endTime, state.use24Hour)}`;
+          if (state.endsSpan.textContent !== ends) state.endsSpan.textContent = ends;
           state.endsSpan.style.display = "inline";
         }
         if (state.separatorSpan) {

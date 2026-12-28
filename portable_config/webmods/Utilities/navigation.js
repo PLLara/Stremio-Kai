@@ -30,21 +30,6 @@
       this.enhanceFocusState();
       this.initGamepad();
       this.initSkipButtonClick();
-
-      // Programmatically seize Electron Window Focus after rendering.
-      // `.horizontal-nav-bar-container-Y_zvK` is always mounted regardless of hero settings.
-      const focusPoller = setInterval(() => {
-        const navBar = document.querySelector(
-          ".horizontal-nav-bar-container-Y_zvK",
-        );
-        if (navBar) {
-          navBar.click(); // Synthetic click to seize webview focus
-          document.body.focus();
-          clearInterval(focusPoller);
-        }
-      }, 200);
-
-      console.log("[Kai Navigation] Initialized");
     },
 
     /**
@@ -143,6 +128,58 @@
      * - Tab: Swap macro-layers (Navigation <-> Grid).
      */
     enhanceKeyboardNavigation() {
+      const visible = (el) =>
+        !el.disabled && el.getClientRects().length > 0 &&
+        getComputedStyle(el).visibility !== "hidden";
+      const heroControls = () => Array.from(document.querySelectorAll(
+        '.hero-container :is(button:not([tabindex="-1"]), a[href], [tabindex="0"])',
+      )).filter(visible);
+      const heroEntry = () => {
+        const controls = heroControls();
+        return controls.find((el) => el.classList.contains("hero-overlay-button-watch")) || controls[0];
+      };
+      const focusItem = (item) => {
+        const target = item?.matches("a, button, [tabindex]")
+          ? item
+          : item?.querySelector("a[href], button, [tabindex]");
+        target?.focus();
+        return Boolean(target && document.activeElement === target);
+      };
+
+      // Hold keystrokes across the route change. React replaces the inactive
+      // search label with an input asynchronously on the search page.
+      let searchObserver;
+      let pendingText = "";
+      let searchExpiry;
+      function stopSearch() {
+        searchObserver?.disconnect();
+        searchObserver = null;
+        clearTimeout(searchExpiry);
+        pendingText = "";
+      }
+      function startSearch(key) {
+        pendingText += key;
+        if (searchObserver) return;
+        const applyText = () => {
+          const input = Array.from(document.querySelectorAll(
+            ".search-bar-container-asfq1 input",
+          )).find(visible);
+          if (!input) return;
+          input.focus();
+          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+          setter.call(input, input.value + pendingText);
+          stopSearch();
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        };
+        const bar = Array.from(document.querySelectorAll(".search-bar-container-asfq1")).find(visible);
+        if (!bar) return stopSearch();
+        searchObserver = new MutationObserver(applyText);
+        searchObserver.observe(document.body, { childList: true, subtree: true });
+        searchExpiry = setTimeout(stopSearch, 2000);
+        bar.click();
+        applyText();
+      }
+
       // --- Smart Auto-Landing (Detail Page) ---
       const getBestDetailContentFocus = () => {
         if (!window.location.hash.startsWith("#/detail")) return null;
@@ -194,6 +231,17 @@
           if (!window.isAppFocused && !document.hasFocus()) return;
 
           const activeEl = document.activeElement;
+          if (e.isComposing || activeEl?.isContentEditable ||
+              activeEl?.closest("select, #kai-wizard-overlay, [role=dialog]")) return;
+          if (searchObserver) {
+            if (e.key === "Escape") stopSearch();
+            else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+              e.preventDefault();
+              e.stopPropagation();
+              pendingText += e.key;
+              return;
+            }
+          }
           const isTypingInInput =
             activeEl &&
             (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA");
@@ -235,10 +283,7 @@
                   : visibleItem.querySelector(
                       ".meta-item-container-Tj0Ib, .see-all-container-MoOtW",
                     );
-              if (target) {
-                target.focus();
-                return true;
-              }
+              if (focusItem(target)) return true;
             }
             return false;
           };
@@ -510,7 +555,7 @@
 
             // Determine current active zone
             // Use closest() or matches() on activeEl to figure out where we currently are
-            const isInNav = activeEl && activeEl.matches(navSelector);
+            const isInNav = activeEl && activeEl.matches(navSelector + ", #kai-offline");
             const isInGrid =
               activeEl &&
               activeEl.closest(
@@ -522,6 +567,8 @@
 
             // If escaping Navigation, calculate the visible row viewport offset to land smoothly
             if (isInNav) {
+              const hero = heroEntry();
+              if (hero && hero.getBoundingClientRect().top >= 0 && focusItem(hero)) return;
               if (resumeFocusOnGrid()) return;
             }
 
@@ -550,7 +597,7 @@
                 if (activeNav) finalTarget = activeNav;
               }
 
-              finalTarget.focus();
+              focusItem(finalTarget);
             }
             return;
           }
@@ -623,20 +670,25 @@
             e.preventDefault();
             e.stopPropagation();
 
-            const sidebarItems = Array.from(
-              document.querySelectorAll(
-                ".vertical-nav-bar-container-UPAkA a.nav-tab-button-tW6qT",
-              ),
-            );
-            const topNavItems = Array.from(
-              document.querySelectorAll(
-                ".horizontal-nav-bar-container-Y_zvK .buttons-container-Oc5z1 .button-container-zVLH6",
-              ),
-            );
+            const sidebarItems = Array.from(document.querySelectorAll(
+              ".vertical-nav-bar-container-UPAkA a.nav-tab-button-tW6qT",
+            )).filter(visible);
+            const topNavItems = Array.from(document.querySelectorAll(
+              ".horizontal-nav-bar-container-Y_zvK .submit-button-container-MImNa, " +
+              ".horizontal-nav-bar-container-Y_zvK .buttons-container-Oc5z1 :is(.button-container-zVLH6, #kai-offline)",
+            )).filter(visible);
 
-            // Check where we are currently focused
             const inSidebarIdx = sidebarItems.indexOf(activeEl);
             const inTopNavIdx = topNavItems.indexOf(activeEl);
+            const tabs = [...sidebarItems, ...topNavItems];
+            const homeTab = sidebarItems.find((el) => el.classList.contains("selected")) || tabs[0];
+            if (activeEl?.closest(".hero-container")) {
+              const controls = heroControls();
+              if (e.key === "ArrowUp") focusItem(homeTab);
+              else if (e.key === "ArrowDown") resumeFocusOnGrid();
+              else focusItem(controls[controls.indexOf(activeEl) + (e.key === "ArrowRight" ? 1 : -1)]);
+              return;
+            }
             const inGrid =
               activeEl &&
               activeEl.closest(
@@ -706,38 +758,14 @@
               }
             }
 
-            // --- A. Focus is in Navigation Layer ---
-            if (inSidebarIdx !== -1) {
-              if (
-                e.key === "ArrowDown" &&
-                inSidebarIdx < sidebarItems.length - 1
-              ) {
-                sidebarItems[inSidebarIdx + 1].focus();
-              } else if (e.key === "ArrowUp" && inSidebarIdx > 0) {
-                sidebarItems[inSidebarIdx - 1].focus();
-              } else if (e.key === "ArrowRight" && topNavItems.length > 0) {
-                topNavItems[0].focus(); // Jump to Top Nav
-              }
-              return;
-            }
-
-            if (inTopNavIdx !== -1) {
-              if (
-                e.key === "ArrowRight" &&
-                inTopNavIdx < topNavItems.length - 1
-              ) {
-                topNavItems[inTopNavIdx + 1].focus();
-              } else if (e.key === "ArrowLeft") {
-                if (inTopNavIdx > 0) {
-                  topNavItems[inTopNavIdx - 1].focus();
-                } else if (sidebarItems.length > 0) {
-                  // Jump back to Sidebar (prefer selected, else first)
-                  const selectedSidebar =
-                    sidebarItems.find((el) =>
-                      el.classList.contains("selected"),
-                    ) || sidebarItems[0];
-                  selectedSidebar.focus();
-                }
+            // Both native navigation trees form one horizontal strip.
+            if (inSidebarIdx !== -1 || inTopNavIdx !== -1) {
+              if (e.key === "ArrowDown") {
+                const hero = heroEntry();
+                if (!hero || hero.getBoundingClientRect().top < 0 || !focusItem(hero)) resumeFocusOnGrid();
+              } else if (e.key !== "ArrowUp") {
+                const delta = e.key === "ArrowRight" ? 1 : -1;
+                focusItem(tabs[tabs.indexOf(activeEl) + delta]);
               }
               return;
             }
@@ -758,10 +786,10 @@
                     ".meta-item-container-Tj0Ib, .see-all-container-MoOtW",
                   ),
                 );
-                const currentIndex = items.indexOf(activeEl);
+                const currentIndex = items.findIndex((item) => item.contains(activeEl));
                 const modifier = e.key === "ArrowRight" ? 1 : -1;
                 const nextItem = items[currentIndex + modifier];
-                if (nextItem) nextItem.focus();
+                focusItem(nextItem);
                 return;
               }
 
@@ -780,7 +808,14 @@
                       : currentRowIdx - 1;
 
                   const targetRow = allRows[nextRowIdx];
-                  if (!targetRow) return;
+                  if (!targetRow) {
+                    if (nextRowIdx < 0) {
+                      const hero = heroEntry();
+                      if (hero) hero.closest(".hero-container").scrollIntoView({ block: "start" });
+                      focusItem(hero || homeTab);
+                    }
+                    return;
+                  }
 
                   const targetItems = Array.from(
                     targetRow.querySelectorAll(
@@ -808,13 +843,13 @@
                     }
                   });
 
-                  if (closestItem) closestItem.focus();
+                  focusItem(closestItem);
                 } else if (flatGrid) {
                   // Discover & Library dynamic mathematical flat grid calculation
                   const items = Array.from(
                     flatGrid.querySelectorAll(".meta-item-container-Tj0Ib"),
                   );
-                  const currentIndex = items.indexOf(activeEl);
+                  const currentIndex = items.findIndex((item) => item.contains(activeEl));
                   if (items.length === 0 || currentIndex === -1) return;
 
                   // 1. Visually calculate `columnsPerRow` dynamically by finding the first wrapping poster
@@ -839,15 +874,9 @@
                   }
 
                   if (nextIndex >= 0 && nextIndex < items.length) {
-                    items[nextIndex].focus();
+                    focusItem(items[nextIndex]);
                   } else if (nextIndex < 0) {
-                    // We pushed Up on the first row! Send focus back to the Navigation Top Bar
-                    const topNavItems = Array.from(
-                      document.querySelectorAll(
-                        ".horizontal-nav-bar-container-Y_zvK .buttons-container-Oc5z1 .button-container-zVLH6, .horizontal-nav-bar-container-Y_zvK .submit-button-container-MImNa",
-                      ),
-                    );
-                    if (topNavItems.length > 0) topNavItems[0].focus();
+                    focusItem(homeTab);
                   }
                 }
               }
@@ -855,59 +884,15 @@
             }
           }
 
-          // 4. Search Auto-Focus (Letters and Space)
-          const isLetterOrSpace =
-            (e.key.length === 1 && /[a-zA-Z]/.test(e.key)) || e.key === " ";
-
+          // Space activates the focused control. It should never open search too.
           if (
-            isLetterOrSpace &&
-            !isTypingInInput &&
-            !e.ctrlKey &&
-            !e.metaKey &&
-            !e.altKey &&
-            (hash === "" ||
-              hash === "#/" ||
-              hash.startsWith("#/discover") ||
-              hash.startsWith("#/library"))
+            (/^[\p{L}\p{N}]$/u.test(e.key) || (e.key === " " && activeEl === document.body)) &&
+            !isTypingInInput && !e.ctrlKey && !e.metaKey && !e.altKey &&
+            !hash.startsWith("#/detail") && !document.querySelector(".dialog-container-S5c_E")
           ) {
-            if (e.key === " ") e.preventDefault(); // Stop native space scroll
-
-            // 1. Programmatically click the Search icon to force React to mount the <input>
-            const searchToggleButton =
-              document.querySelector(".submit-button-container-MImNa") ||
-              document.querySelector(".search-button-RzywM");
-            if (searchToggleButton) {
-              searchToggleButton.click();
-            }
-
-            // 2. Wait a frame for React to mount the actual DOM <input> element before trying to focus it
-            setTimeout(() => {
-              const searchInput =
-                document.querySelector(".search-input-IQ0ZW input") ||
-                document.querySelector(".search-bar-container-asfq1 input");
-
-              if (searchInput) {
-                searchInput.focus();
-
-                if (e.key === " ") {
-                  searchInput.value = searchInput.value + " ";
-                  searchInput.dispatchEvent(
-                    new Event("input", { bubbles: true }),
-                  );
-                } else {
-                  // Standard keydown usually populates letters natively once focused,
-                  // but we append it manually in case React's lifecycle swallowed the primary keystroke.
-                  searchInput.value = searchInput.value + e.key;
-                  searchInput.dispatchEvent(
-                    new Event("input", { bubbles: true }),
-                  );
-                }
-              }
-            }, 50);
-
-            // 3. Stop Stremio's native body listeners from processing this keydown further
             e.preventDefault();
             e.stopPropagation();
+            startSearch(e.key.trim());
           }
         },
         { capture: true },

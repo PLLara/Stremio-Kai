@@ -43,190 +43,83 @@ window.HeroPlugin.Main = {
       };
     }
 
-    /**
-     * Retrieves the title list for the currently active catalog.
-     * Tries memory state first, then local storage cache, then fallback.
-     * @returns {Array} List of hero titles
-     */
-    function getTitlesForCurrentCatalog() {
-      if (HeroState.currentCatalog === "anime") {
-        if (HeroState.animeTitles.length > 0) return HeroState.animeTitles;
-
-        const cachedAnimeStruct = Cache.loadAnimeCache();
-        if (
-          cachedAnimeStruct &&
-          cachedAnimeStruct.titles &&
-          cachedAnimeStruct.titles.length > 0
-        ) {
-          HeroState.animeTitles = cachedAnimeStruct.titles;
-          HeroState.animeCatalogPreloaded = true;
-          return HeroState.animeTitles;
-        }
-        return HeroState.fallbackTitles;
-      } else {
-        if (HeroState.movieSeriesTitles.length > 0)
-          return HeroState.movieSeriesTitles;
-
-        const cachedMovies = Cache.loadMovieCache();
-        if (cachedMovies && cachedMovies.length > 0) {
-          HeroState.movieSeriesTitles = cachedMovies;
-          HeroState.movieCatalogPreloaded = true;
-          return HeroState.movieSeriesTitles;
-        }
-        return HeroState.fallbackTitles;
+    // A cold start can show the built-in titles while the requested catalog loads.
+    // A cached visit must not fetch a second collection the viewer has not opened.
+    function cachedCatalog(catalog) {
+      const anime = catalog === "anime";
+      const key = anime ? "animeTitles" : "movieSeriesTitles";
+      if (!HeroState[key].length) {
+        const cache = anime ? Cache.loadAnimeCache()?.titles : Cache.loadMovieCache();
+        if (Array.isArray(cache) && cache.length) HeroState[key] = cache;
       }
+      return HeroState[key];
     }
 
-    // ==========================================
-    // INITIALIZATION LOGIC
-    // ==========================================
+    async function loadCatalog(catalog) {
+      const cached = cachedCatalog(catalog);
+      if (cached.length) return cached;
 
-    /**
-     * Attempts to load cached content for immediate display.
-     * @returns {boolean} True if cache loaded successfully
-     */
-    function tryLoadFromCache() {
-      const cachedTitles = getTitlesForCurrentCatalog();
-
-      if (
-        cachedTitles.length > 0 &&
-        cachedTitles !== HeroState.fallbackTitles
-      ) {
-        HeroState.heroTitles = cachedTitles;
-        setTimeout(preLoadCatalogs, 100);
-
-        HeroState.initializationComplete = true;
-        HeroState.titlesReady = true;
-        console.log(
-          "[Hero Plugin] Loaded from cache, no loading screen needed"
-        );
-
-        return true;
-      }
-      return false;
-    }
-
-    /**
-     * Fetches fresh content when cache is unavailable.
-     * Shows in-banner loading state during fetch.
-     * @returns {Promise<boolean>} True if fetch succeeded
-     */
-    async function fetchFreshContent() {
-      console.log("[Hero Plugin] No cache found, showing banner loading...");
-
-      UI.createHeroDirect();
-
-      const catalogLabel =
-        HeroState.currentCatalog === "anime" ? "anime" : "movies";
-      UI.showBannerLoading({
-        catalog: catalogLabel,
-        total: 20,
-      });
-
-      const timeoutPromise = new Promise((resolve) => {
-        setTimeout(() => resolve([]), 20000); // 20s timeout
-      });
-
-      const progressCallback = (msg, progress, current, title) => {
-        UI.updateBannerLoading({
-          currentTitle: title || null,
-          current: current || 0,
-          total: 20,
-        });
+      const anime = catalog === "anime";
+      const total = anime ? CONFIG.ANIME_CATALOG_LIMIT :
+        CONFIG.MOVIE_CATALOG_LIMIT + CONFIG.SERIES_CATALOG_LIMIT;
+      UI.showBannerLoading({ catalog, total });
+      let timer;
+      let pending = true;
+      let completed = 0;
+      const report = (_msg, _progress, current) => {
+        // Movie and series enrichments run concurrently with separate counters.
+        if (pending && current) UI.updateBannerLoading({ current: ++completed, total });
       };
-
-      const collectionPromise =
-        HeroState.currentCatalog === "anime"
-          ? Service.getAnimeCatalog(20, progressCallback)
-          : Service.getMoviesAndSeries(progressCallback);
-
       try {
-        const collectedTitles = await Promise.race([
-          collectionPromise,
-          timeoutPromise,
+        const titles = await Promise.race([
+          anime ? Service.getAnimeCatalog(total, report) : Service.getMoviesAndSeries(report),
+          new Promise(resolve => { timer = setTimeout(() => resolve([]), 20000); }),
         ]);
-
-        if (collectedTitles && collectedTitles.length > 0) {
-          HeroState.heroTitles = collectedTitles;
-
-          if (HeroState.currentCatalog === "anime") {
-            HeroState.animeTitles = collectedTitles;
-            HeroState.animeCatalogPreloaded = true;
+        if (titles?.length) {
+          if (anime) {
+            HeroState.animeTitles = titles;
           } else {
-            HeroState.movieSeriesTitles = collectedTitles;
-            Cache.saveMovieCache(collectedTitles);
-            HeroState.movieCatalogPreloaded = true;
+            HeroState.movieSeriesTitles = titles;
+            Cache.saveMovieCache(titles);
           }
-
-          setTimeout(preLoadCatalogs, 100);
-          return true;
-        } else {
-          throw new Error("No titles found or timeout");
+          return titles;
         }
       } catch (error) {
-        console.warn("[Hero Plugin] Fetch failed, using fallback:", error);
-        HeroState.heroTitles = [...HeroState.fallbackTitles];
-        if (HeroState.currentCatalog === "anime") {
-          HeroState.animeTitles = [...HeroState.fallbackTitles];
-          HeroState.animeCatalogPreloaded = true;
-        } else {
-          HeroState.movieSeriesTitles = [...HeroState.fallbackTitles];
-          HeroState.movieCatalogPreloaded = true;
-        }
-
-        return false;
+        console.warn("[Hero Plugin] Catalog unavailable", error);
       } finally {
-        setTimeout(() => UI.hideBannerLoading(), 500);
+        pending = false;
+        clearTimeout(timer);
+        UI.hideBannerLoading();
       }
+      return [];
     }
 
-    /**
-     * Main initialization orchestrator.
-     * Tries cache first, then fetches fresh content if needed.
-     * @returns {Promise<boolean>} True if initialization succeeded
-     */
     async function initializeTitles() {
-      if (HeroState.isInitializing) return false;
+      if (HeroState.isInitializing || HeroState.isHeroDisabled) return;
+      if (!CONFIG.MOVIE_CATALOG_URL && !CONFIG.SERIES_CATALOG_URL) {
+        HeroState.isHeroDisabled = true;
+        UI.removeHero();
+        return;
+      }
+
       HeroState.isInitializing = true;
-
       try {
-        // Check if Hero Banner is globally disabled (Both catalogs = None)
-        if (!CONFIG.MOVIE_CATALOG_URL && !CONFIG.SERIES_CATALOG_URL) {
-          console.log(
-            "[Hero Plugin] All catalogs disabled (None). Hero Banner will not be shown."
-          );
-          HeroState.isHeroDisabled = true;
-          HeroState.initializationComplete = true; // Mark as done to prevent loops
-          UI.hideLoadingScreen();
-
-          // Ensure UI is clean
-          const existingHero = document.querySelector(".hero-container");
-          if (existingHero) existingHero.remove();
-          document.body.classList.remove("hero-active"); // Cleanup CSS class
-
-          return true; // Return true to signal "handled", but inactive
+        const catalog = HeroState.currentCatalog;
+        if (!cachedCatalog(catalog).length) UI.createHeroDirect();
+        const titles = await loadCatalog(catalog);
+        if (titles.length) {
+          HeroState.heroTitles = titles;
+          HeroState.currentIndex = 0;
+        } else {
+          HeroState.heroTitles = [...HeroState.fallbackTitles];
+          HeroState.movieSeriesTitles = HeroState.heroTitles;
+          HeroState.currentCatalog = "movies";
         }
-
-        if (tryLoadFromCache()) {
-          setupBackgroundTimers();
-          return true;
-        }
-
-        await fetchFreshContent();
-
         HeroState.initializationComplete = true;
         HeroState.titlesReady = true;
-        setupBackgroundTimers();
-
-        return true;
-      } catch (error) {
-        console.error("[Hero Plugin] Critical Initialization error:", error);
-        HeroState.heroTitles = [...HeroState.fallbackTitles];
-        HeroState.titlesReady = true;
-        HeroState.initializationComplete = true;
-        UI.hideLoadingScreen();
-        setupBackgroundTimers();
-        return true;
+        UI.createHeroDirect();
+        if (!titles.length) UI.showCatalogError("Catálogo indisponível. Exibindo seleções do Kai.");
+        setupBackgroundTimers(titles.length > 0);
       } finally {
         HeroState.isInitializing = false;
       }
@@ -235,13 +128,15 @@ window.HeroPlugin.Main = {
     /**
      * Sets up background refresh interval and initial check.
      */
-    function setupBackgroundTimers() {
+    function setupBackgroundTimers(hasCatalog) {
       if (!HeroState.backgroundRefreshInterval) {
         HeroState.backgroundRefreshInterval = setInterval(
           silentBackgroundRefresh,
           CONFIG.CHECK_INTERVAL
         );
-        setTimeout(silentBackgroundRefresh, 2000);
+        if (hasCatalog && !Cache.isCacheValid()) {
+          setTimeout(silentBackgroundRefresh, 2000);
+        }
       }
     }
 
@@ -258,10 +153,10 @@ window.HeroPlugin.Main = {
      * New content will be visible on next app launch/navigation.
      */
     async function silentBackgroundRefresh() {
-      if (HeroState.isRefreshing) return;
+      if (HeroState.isRefreshing || Cache.isCacheValid()) return;
 
       if (!window.MetadataModules || !window.MetadataModules.ready) {
-        setTimeout(silentBackgroundRefresh, 2000);
+        window.addEventListener("metadata-modules-ready", silentBackgroundRefresh, { once: true });
         return;
       }
 
@@ -287,6 +182,7 @@ window.HeroPlugin.Main = {
               ? HeroState.animeTitles
               : Cache.loadAnimeCache()?.titles || [];
 
+          if (!existingAnime.length) return;
           console.log(
             `[Hero Plugin] Prepending today's anime to ${existingAnime.length} existing titles...`
           );
@@ -315,57 +211,13 @@ window.HeroPlugin.Main = {
       }
     }
 
-    /**
-     * Pre-loads bothcatalogs in background for instant switching.
-     */
-    async function preLoadCatalogs() {
-      console.log("[Hero Plugin] Pre-loading catalogs...");
-
-      if (!HeroState.movieCatalogPreloaded) {
-        try {
-          const cachedMovies = Cache.loadMovieCache();
-          if (cachedMovies?.length > 0) {
-            HeroState.movieSeriesTitles = cachedMovies;
-            HeroState.movieCatalogPreloaded = true;
-          } else {
-            const movies = await Service.getMoviesAndSeries();
-            if (movies.length > 0) {
-              HeroState.movieSeriesTitles = movies;
-              Cache.saveMovieCache(movies);
-              HeroState.movieCatalogPreloaded = true;
-            }
-          }
-        } catch (e) {
-          console.warn("Pre-load movies failed", e);
-        }
-      }
-      if (!HeroState.animeCatalogPreloaded) {
-        try {
-          const cachedAnimeStruct = Cache.loadAnimeCache();
-          if (cachedAnimeStruct?.titles?.length > 0) {
-            HeroState.animeTitles = cachedAnimeStruct.titles;
-            HeroState.animeCatalogPreloaded = true;
-          } else {
-            const anime = await Service.getAnimeCatalog(20);
-            if (anime.length > 0) {
-              HeroState.animeTitles = anime;
-              HeroState.animeCatalogPreloaded = true;
-            }
-          }
-        } catch (e) {
-          console.warn("Pre-load anime failed", e);
-        }
-      }
-    }
-
     // ==========================================
     // ROTATION LOGIC
     // ==========================================
 
     function startAutoRotate() {
-      if (HeroState.autoRotateInterval)
-        clearInterval(HeroState.autoRotateInterval);
-      if (HeroState.isAutoRotating) {
+      stopAutoRotate();
+      if (UI.canRotate()) {
         HeroState.autoRotateInterval = setInterval(() => {
           HeroState.currentIndex =
             (HeroState.currentIndex + 1) % HeroState.heroTitles.length;
@@ -424,59 +276,30 @@ window.HeroPlugin.Main = {
         resetAutoRotate();
       },
       skipLoading: () => {
-        UI.hideLoadingScreen();
+        UI.hideBannerLoading();
         HeroState.heroTitles = [...HeroState.fallbackTitles];
         UI.createHeroDirect();
       },
       toggleCatalog: async () => {
-        // Switch target
-        const targetCatalog =
-          HeroState.currentCatalog === "movies" ? "anime" : "movies";
-
-        // Check if ready / Demand Load
-        if (targetCatalog === "anime" && !HeroState.animeCatalogPreloaded) {
-          UI.showBannerLoading({ catalog: "anime", total: 20 });
-
-          // Progress callback for on-demand loading
-          const onDemandCallback = (msg, progress, current, title) => {
-            UI.updateBannerLoading({
-              currentTitle: title || null,
-              current: current || 0,
-              total: 20,
-            });
-          };
-
-          try {
-            const anime = await Service.getAnimeCatalog(20, onDemandCallback);
-            if (anime.length > 0) {
-              HeroState.animeTitles = anime;
-              HeroState.animeCatalogPreloaded = true;
-            }
-          } catch (e) {
-            console.error("Failed to load anime catalog on demand:", e);
+        if (HeroState.isInitializing || HeroState.isSwitching) return;
+        const target = HeroState.currentCatalog === "movies" ? "anime" : "movies";
+        HeroState.isSwitching = true;
+        stopAutoRotate();
+        try {
+          const titles = await loadCatalog(target);
+          if (!titles.length) {
+            UI.showCatalogError();
+            return;
           }
-          UI.hideBannerLoading();
+          HeroState.currentCatalog = target;
+          HeroState.heroTitles = titles;
+          HeroState.currentIndex = 0;
+          UI.updateHeroContent(titles[0]);
+          localStorage.setItem(CONFIG.CATALOG_PERSIST_KEY, target);
+        } finally {
+          HeroState.isSwitching = false;
+          startAutoRotate();
         }
-
-        // Perform Switch
-        HeroState.currentCatalog = targetCatalog;
-
-        // Get titles
-        HeroState.heroTitles = getTitlesForCurrentCatalog();
-
-        // UI Update
-        UI.injectCatalogToggle();
-
-        // Persistence
-        localStorage.setItem(
-          CONFIG.CATALOG_PERSIST_KEY,
-          HeroState.currentCatalog
-        );
-
-        // Reset Display
-        HeroState.currentIndex = 0;
-        UI.updateHeroContent(HeroState.heroTitles[HeroState.currentIndex]);
-        UI.updateIndicators();
       },
     });
 
@@ -485,32 +308,16 @@ window.HeroPlugin.Main = {
     // ==========================================
 
     function handleNavigation() {
-      const currentHash = window.location.hash;
-      const heroExists = document.querySelector(".hero-container");
-      const shouldShow = UI.shouldShowHero();
-
-      if (!shouldShow && heroExists) {
-        HeroState.heroBannerPaused = true;
-        stopAutoRotate();
+      UI.updateResumeRail();
+      if (!UI.shouldShowHero()) {
+        if (UI.root) UI.removeHero();
         return;
       }
-
-      if (shouldShow && !heroExists) {
-        if (HeroState.heroBannerPaused) {
-          HeroState.heroBannerPaused = false;
-          UI.createHeroDirect();
-        } else {
-          setTimeout(() => UI.addHeroDiv(), 100);
-          // Legacy robustness calls, can likely be reduced but keeping for safety
-          setTimeout(() => UI.addHeroDiv(), 500);
-        }
-      }
-
-      HeroState.lastKnownHash = currentHash;
+      UI.addHeroDiv();
     }
 
     // Single debounced handler for all state changes
-    const debouncedNavigation = debounce(handleNavigation, 200);
+    const debouncedNavigation = debounce(handleNavigation, 32);
 
     function setupHeroObserver() {
       UI.setupHeroObserver(() => {
@@ -520,10 +327,11 @@ window.HeroPlugin.Main = {
 
     function cleanupOnUnload() {
       console.log("[Hero Plugin] Cleanup...");
-      if (HeroState.autoRotateInterval)
-        clearInterval(HeroState.autoRotateInterval);
-      if (HeroState.backgroundRefreshInterval)
+      stopAutoRotate();
+      if (HeroState.backgroundRefreshInterval) {
         clearInterval(HeroState.backgroundRefreshInterval);
+        HeroState.backgroundRefreshInterval = null;
+      }
       UI.disconnectHeroObserver();
     }
 
@@ -531,24 +339,7 @@ window.HeroPlugin.Main = {
     // INIT ENTRY & LISTENERS
     // ==========================================
 
-    window.addEventListener("hero-request-init", async () => {
-      const success = await initializeTitles();
-      if (success) {
-        HeroState.titlesReady = true;
-        UI.createHeroDirect();
-      } else {
-        // Retry logic
-        if (HeroState.retryCount < CONFIG.MAX_RETRIES) {
-          HeroState.retryCount++;
-          setTimeout(() => UI.addHeroDiv(), 3000);
-        } else {
-          // Fail to fallback
-          HeroState.heroTitles = getTitlesForCurrentCatalog();
-          HeroState.titlesReady = true;
-          UI.createHeroDirect();
-        }
-      }
-    });
+    window.addEventListener("hero-request-init", initializeTitles);
 
     // Event Bindings
     window.addEventListener("hero-start-rotation", startAutoRotate);
@@ -563,9 +354,9 @@ window.HeroPlugin.Main = {
     // Visibility API
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
-        cleanupOnUnload();
+        stopAutoRotate();
       } else {
-        setupHeroObserver(); // Re-enable observer
+        startAutoRotate();
         debouncedNavigation();
       }
     });
@@ -578,6 +369,6 @@ window.HeroPlugin.Main = {
     setupHeroObserver();
 
     // Initial check
-    setTimeout(debouncedNavigation, 1000);
+    handleNavigation();
   },
 };

@@ -1,13 +1,48 @@
-
-/* Remove preview container */
-.discover-container-L6OGL .discover-content-CRsRg .meta-preview-container-CoWs5 {
-    display: none;
+.discover-container-L6OGL .discover-content-CRsRg .catalog-container-VNK_T .selectable-inputs-container-IRz50 {
+    padding: clamp(16px, 3vh, 32px) var(--kai-gutter);
+    align-items: center;
 }
 
-/* Titles container -> Add some padding around to fit better */
 .discover-container-L6OGL .discover-content-CRsRg .catalog-container-VNK_T .meta-items-container-n8vNz {
-    padding-top: 1rem;
-    padding-left: 2rem;
+    padding: 5px var(--kai-gutter) 2rem;
     margin: 0;
+    scroll-padding-block: 8px;
+    grid-template-columns: repeat(auto-fill, minmax(clamp(132px, 12vw, 224px), 1fr));
+    gap: clamp(18px, 2vw, 32px) clamp(12px, 1.4vw, 24px);
+}
 
+.discover-container-L6OGL .discover-content-CRsRg .catalog-container-VNK_T .meta-items-container-n8vNz .meta-item-placeholder-wxG4I {
+    padding: 0;
+}
+
+.discover-container-L6OGL .discover-content-CRsRg :is(.meta-preview-container-CoWs5, .preview-MQxcK) {
+    width: clamp(270px, 24vw, 440px);
+    margin: clamp(16px, 3vh, 32px) var(--kai-gutter) 2rem 0;
+    padding: clamp(16px, 1.5vw, 28px);
+    border-radius: 14px;
+    background: var(--kai-surface);
+    backdrop-filter: none;
+    min-width: 0;
+}
+
+:is(.discover-container-L6OGL, .library-container-zM_bj, .addons-container-ogGYu)
+    :is(.select-input-CHDbe, .select-input-container-H1VZ1, .select-input-container-KqG8N) {
+    background: var(--kai-surface);
+    color: var(--kai-text);
+    min-height: 42px;
+    border-radius: 9px;
+    outline: 1px solid #ffffff30;
+    outline-offset: -1px;
+}
+
+:is(.discover-container-L6OGL, .library-container-zM_bj, .addons-container-ogGYu)
+    :is(.select-input-CHDbe, .select-input-container-H1VZ1, .select-input-container-KqG8N):is(:hover, :focus-within) {
+    outline: 2px solid var(--kai-accent);
+    outline-offset: -2px;
+}
+
+@media (max-width: 540px) {
+    .discover-container-L6OGL .discover-content-CRsRg .catalog-container-VNK_T .meta-items-container-n8vNz {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }

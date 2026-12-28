@@ -1,245 +1,270 @@
-
-/*=============================================
-=            GRID            =
-=============================================*/
-
-/* Main Layout Container */
-.main-nav-bars-container-wNjS5 .nav-content-container-zl9hQ {
-    left: 0;
-
-    display: flex !important;
-    flex-direction: column !important;
-    overflow: visible !important;
-    justify-content: flex-end; /* Align to bottom so Hero takes top */
+/* Native MetaRows stay in document order for keyboard and remote navigation. */
+.board-container-DTN_b .board-content-container-ToQTz .board-content-nPWv1 {
+  --board-gap: clamp(12px, 0.95vw, 22px);
+  padding: 0 0 32px;
+  background: var(--kai-bg, #0b0d10);
+  scroll-padding-block: 12px;
+  scrollbar-width: thin;
 }
 
-.main-nav-bars-container-wNjS5 .horizontal-nav-bar-ji5GB {
-    z-index: 5;
+/* Some web clients also ship their own feature. Keep it when Kai's is disabled. */
+.board-content-nPWv1 > .hero-container ~ [class*="board-spotlight-"] {
+  display: none;
 }
 
-/* Board Content (Bottom - Priority) */
-body.hero-active .board-container-DTN_b .board-content-container-ToQTz .board-content-nPWv1 {
-    position: relative !important; /* Reset absolute */
-    /* top: calc(-1 * var(--horizontal-nav-bar-size)) !important; */
-
-    flex: 0 0 42vh !important; /* Target height */
-    min-height: 460px !important; 
-    bottom: auto !important;
-    width: 100%;
-    z-index: 5; /* Ensure above hero if overlap ever happened (shouldn't with flex) */
-    
-    scrollbar-width: none;
-
-    scroll-snap-type: y mandatory;
-    overflow-y: auto;
+.board-container-DTN_b .board-content-container-ToQTz .board-content-nPWv1 .board-row-CoJrZ {
+  margin: 0 var(--kai-gutter, 4.6vw) clamp(18px, 2.6vh, 36px);
 }
 
-/* Tall Screens / 16:10 (e.g. 1920x1200) */
-@media (max-aspect-ratio: 16/10) {
-    body.hero-active .board-container-DTN_b .board-content-container-ToQTz .board-content-nPWv1 {
-        min-height: 460px !important;
-    }
+.board-content-nPWv1 > .board-row-CoJrZ:first-child {
+  padding-top: 24px;
 }
 
-/* UltraWide (21:9) - e.g., 3440x1440 */
-@media (min-aspect-ratio: 21/9) {
-    body.hero-active .board-container-DTN_b .board-content-container-ToQTz .board-content-nPWv1 {
-        min-height: 540px !important;
-    }
+.board-content-nPWv1 .meta-row-container-xtlB1 .header-container-tR3Ev {
+  padding: 0;
+  margin-bottom: clamp(9px, 1vh, 16px);
+  min-height: 36px;
+  gap: 12px;
+  overflow: visible;
 }
 
-/* Super UltraWide (32:9) - e.g., 5120x1440 */
-@media (min-aspect-ratio: 32/9) {
-    body.hero-active .board-container-DTN_b .board-content-container-ToQTz .board-content-nPWv1 {
-        min-height: 670px !important;
-    }
+.board-content-nPWv1 .header-container-tR3Ev :is(.title-container-Mkwnq, .title-c96m9) {
+  color: var(--kai-text, #f7f6f2);
+  font: 600 clamp(22px, 1.7vw, 36px)/1.2 var(--kai-title, Georgia, serif);
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
-.board-row-CoJrZ {
-    scroll-snap-align: start;
-    scroll-snap-stop: always;
+.board-content-nPWv1 .meta-row-container-xtlB1 .header-container-tR3Ev .see-all-container-MoOtW {
+  opacity: 1;
+  height: 36px;
+  padding-inline: 10px 4px;
+  border-radius: 7px;
+  color: var(--kai-accent, #ffc45c);
+  background: transparent;
 }
 
-/*=====  End of GRID  ======*/
-
-
-
-/*=============================================
-=            SEE ALL BUTTON            =
-=============================================*/
-
-.meta-row-container-xtlB1 .header-container-tR3Ev {
-    overflow: visible;
+.board-content-nPWv1 .header-container-tR3Ev .see-all-container-MoOtW :is(.label-bytni, .icon-Sj7HO) {
+  color: inherit;
+  font-size: clamp(14px, 1vw, 19px);
 }
 
-.see-all-container-MoOtW {
-    border: 1px solid transparent;
-    box-shadow: var(--box-shadow);
-    transform: translateY(12px);
-    transition: all 0.2s ease-in-out;
-    backdrop-filter: var(--backdrop-filter);
+.board-content-nPWv1 .see-all-container-MoOtW:is(:hover, :focus-visible) {
+  box-shadow: 0 0 0 1px currentColor;
 }
 
-.see-all-container-MoOtW:hover {
-    border-color: var(--accent) !important;
-    filter: var(--shadow);
+.board-content-nPWv1 .meta-row-container-xtlB1 .meta-items-container-qcuUA {
+  gap: var(--board-gap);
 }
 
-.see-all-container-MoOtW:active {
-    border-color: var(--accent) !important;
-    box-shadow: var(--box-shadow) !important;
-    transform: scale(0.95) translateY(14px) !important;
-    background: none !important;
+.board-content-nPWv1 .meta-items-container-qcuUA :is(.meta-item-container-Tj0Ib, .meta-item-iOgzp) {
+  min-width: 0;
+  padding: 0;
 }
 
-/*=====  End of SEE ALL BUTTON  ======*/
-
-
-
-
-/*=============================================
-=            POSTER           =
-=============================================*/
-
-
-/* Poster container - Gap between items */
-.meta-item-container-Tj0Ib {
-	padding: 0.03rem;
+/* Short rails should not blow a lone poster up to the width of the window. */
+.board-content-nPWv1 .meta-items-container-qcuUA .meta-item-container-Tj0Ib {
+  max-width: clamp(164px, 16vw, 310px);
 }
 
-.meta-item-container-Tj0Ib .poster-container-qkw48 {
-	position: relative;
-	z-index: unset;
-	background-color: unset;
-
-    border: 1px solid transparent;
-	border-radius: 3px;
-	margin: 30px auto auto;
-
-    transform-origin: bottom center;
-	transition: all 0.3s ease-out;
+.board-content-nPWv1 .board-row-landscape-FRGXx .meta-items-container-qcuUA .meta-item-container-Tj0Ib {
+  max-width: clamp(240px, 24vw, 420px);
 }
 
-.meta-item-container-Tj0Ib:hover .poster-container-qkw48, 
-.meta-item-container-Tj0Ib:focus .poster-container-qkw48, 
-.meta-item-container-Tj0Ib:focus-visible .poster-container-qkw48,
-.meta-item-container-Tj0Ib.active .poster-container-qkw48, 
-.meta-item-container-Tj0Ib.selected .poster-container-qkw48 {
-	z-index: 10;
-
-	box-shadow: 0 8px 20px rgb(0, 0, 0, 1);
-	border-color: white;
-
-	transform: scale(1.05) translateY(-10px);
+/* React pads each preview to ten entries and uses nth-child to hide extras.
+   Preserve the real links and their order, never page through placeholders. */
+.board-content-nPWv1 .continue-watching-row-ZiNSa .meta-items-container-qcuUA {
+  --continue-count: 4;
+  --continue-width: calc((100% + var(--board-gap)) / var(--continue-count) - var(--board-gap));
+  margin: -3px;
+  padding: 3px;
+  scroll-padding-inline: 3px;
+  overflow: auto hidden;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
 }
 
-
-.meta-item-container-Tj0Ib .poster-container-qkw48 .poster-image-layer-KimPZ .poster-image-NiV7O:hover,
-.meta-item-container-Tj0Ib:focus-visible .poster-container-qkw48 .poster-image-layer-KimPZ .poster-image-NiV7O {
-	filter: brightness(100%) saturate(105%);
+.board-content-nPWv1 .continue-watching-row-ZiNSa .meta-item-QFHCh:empty {
+  display: none;
 }
 
-.meta-item-container-Tj0Ib .poster-container-qkw48 .poster-image-layer-KimPZ .poster-image-NiV7O {
-	object-fit: cover;
-    opacity: 1;
-	filter: brightness(90%);
-	transition: filter 0.3s ease-out;
+.board-content-nPWv1 .continue-watching-row-ZiNSa .meta-items-container-qcuUA .meta-item-container-Tj0Ib {
+  display: block !important;
+  flex: 0 0 var(--continue-width);
+  max-width: var(--continue-width);
+  scroll-snap-align: start;
 }
 
-/* Disable poster zoom-in animation on hover */
-.meta-item-container-Tj0Ib:hover .poster-container-qkw48 .poster-image-layer-KimPZ, 
-.meta-item-container-Tj0Ib:focus .poster-container-qkw48 .poster-image-layer-KimPZ,
-.meta-item-container-Tj0Ib:focus-visible .poster-container-qkw48 .poster-image-layer-KimPZ,
-.meta-item-container-Tj0Ib.active .poster-container-qkw48 .poster-image-layer-KimPZ,
-.meta-item-container-Tj0Ib.selected .poster-container-qkw48 .poster-image-layer-KimPZ {
-    transform: unset; 
+.continue-watching-row-ZiNSa .kai-rail-controls:not([hidden]) {
+  display: flex;
+  gap: 4px;
 }
 
-/* Dismiss top left corner button */
-.meta-item-container-Tj0Ib .poster-container-qkw48 .dismiss-icon-layer-BWztF {
-    filter: var(--shadow);
-    box-shadow: var(--box-shadow);
-    border: 1px solid transparent;
-    transition: 0.2s all ease;
+.kai-rail-controls button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--kai-text, #f7f6f2);
 }
 
-.meta-item-container-Tj0Ib .poster-container-qkw48 .dismiss-icon-layer-BWztF:hover {
-    background: var(--background);
-    border-color: var(--tertiary-accent-color) !important;
+.kai-rail-controls button:not(:disabled):hover {
+  background: var(--kai-surface, #171b21);
+  color: var(--kai-accent, #ffc45c);
 }
 
-.meta-item-container-Tj0Ib .poster-container-qkw48 .dismiss-icon-layer-BWztF:active {    
-    transform: scale(0.85);
-    border-color: transparent !important;
+.kai-rail-controls button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
-.meta-item-container-Tj0Ib .poster-container-qkw48 .dismiss-icon-layer-BWztF .dismiss-icon-db3fv {
-    color: var(--tertiary-accent-color);
-    opacity: 0.6;
+.kai-rail-controls svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.meta-item-container-Tj0Ib .poster-container-qkw48 .dismiss-icon-layer-BWztF .dismiss-icon-db3fv:hover {
-    opacity: 1;
+/* Keep the native menu outside the horizontal scroll clip. */
+@supports (position-anchor: --kai-menu) {
+  .continue-watching-row-ZiNSa .menu-label-container-ChuX8:has(.menu-container-B6cqK) {
+    anchor-name: --kai-menu;
+  }
+
+  .continue-watching-row-ZiNSa .menu-label-container-ChuX8 .menu-container-B6cqK[class*="menu-direction-"] {
+    position: fixed;
+    position-anchor: --kai-menu;
+    inset: auto anchor(right) anchor(top) auto;
+    position-try-fallbacks: flip-block, flip-inline;
+    z-index: 10;
+  }
 }
 
-
-/*=====  End of POSTER  ======*/
-
-
-
-
-/*=============================================
-=            PLAY BUTTON            =
-=============================================*/
-
-.meta-item-container-Tj0Ib .poster-container-qkw48 .play-icon-layer-vpQIo {
-    border-radius: 100%;
-    box-shadow: var(--box-shadow);
-    filter: var(--shadow) !important;
-    transition: all 0.2s ease;
-    transform: scale(1.2);
+.board-content-nPWv1 .continue-watching-row-ZiNSa .meta-item-container-Tj0Ib .poster-container-qkw48 {
+  padding-top: 52%;
 }
 
-.meta-item-container-Tj0Ib .poster-container-qkw48 .play-icon-layer-vpQIo:hover,
-.meta-item-container-Tj0Ib:focus-visible .poster-container-qkw48 .play-icon-layer-vpQIo {
-    backdrop-filter: var(--backdrop-filter) !important;
-    box-shadow: var(--box-shadow), var(--outer-glow);
-
-    transform: scale(1.4);
+.board-content-nPWv1 .continue-watching-row-ZiNSa .poster-image-layer-KimPZ .poster-image-NiV7O {
+  object-position: center 26%;
 }
 
-.meta-item-container-Tj0Ib .poster-container-qkw48 .play-icon-layer-vpQIo:active {
-    transform: scale(1);
+.board-content-nPWv1 .meta-item-container-Tj0Ib .poster-container-qkw48 {
+  border-radius: clamp(7px, 0.55vw, 12px);
+  overflow: hidden;
+  background-color: #1d2026;
+  transition: box-shadow 140ms ease-out;
 }
 
-.meta-item-container-Tj0Ib .poster-container-qkw48 .play-icon-layer-vpQIo .play-icon-QmEEA {
-    color: var(--primary-foreground-color);
-    transition: color 0.8s ease;
+.board-content-nPWv1 .poster-container-qkw48 .poster-image-layer-KimPZ .poster-image-NiV7O {
+  object-fit: cover;
+  opacity: 1;
 }
 
-.meta-item-container-Tj0Ib .poster-container-qkw48 .play-icon-layer-vpQIo .play-icon-QmEEA:hover {
-    color: var(--tertiary-accent-color);
+.board-content-nPWv1 .meta-item-container-Tj0Ib:is(:hover, :focus-within, .selected, .active) .poster-container-qkw48 {
+  box-shadow: 0 0 0 2px var(--kai-accent, #ffc45c);
 }
 
-.meta-item-container-Tj0Ib .poster-container-qkw48 .play-icon-layer-vpQIo .play-icon-outer-r3iKR {
-    backdrop-filter: var(--backdrop-filter) !important;
-    background-color: var(--background) !important;
-    box-shadow: 10px 10px 25px 0.1rem var(--accent) inset;
-    border-radius: 100%;
-
-    transition: all 0.2s ease;
+.board-content-nPWv1 .meta-item-container-Tj0Ib:is(:hover, :focus-within, .selected, .active)
+  .poster-container-qkw48 .poster-image-layer-KimPZ {
+  transform: scale(1.025);
 }
 
-
-.meta-item-container-Tj0Ib .poster-container-qkw48 .play-icon-layer-vpQIo .play-icon-background-Uazjh {
-    background-color: var(--background) !important;
+.board-content-nPWv1 .meta-item-container-Tj0Ib .title-bar-container-1Ba0x {
+  height: auto;
+  margin-top: 8px;
+  min-height: 24px;
+  align-items: flex-start;
 }
-/*=====  End of PLAY BUTTON  ======*/
 
+.board-content-nPWv1 .meta-item-container-Tj0Ib .title-bar-container-1Ba0x :is(.title-label-VnEAc, .title-label-VnEAc:only-child, .caption-label-A0Zi7) {
+  text-align: left;
+  padding: 0;
+  font-size: clamp(14px, 1.04vw, 20px);
+  line-height: 1.35;
+  color: var(--kai-text, #f7f6f2);
+}
 
+.board-content-nPWv1 .meta-item-container-Tj0Ib .title-bar-container-1Ba0x .caption-label-A0Zi7 {
+  font-size: clamp(13px, 0.86vw, 16px);
+  color: var(--kai-muted, #bac0c9);
+}
 
+.board-content-nPWv1 .meta-item-container-Tj0Ib .title-bar-container-1Ba0x .menu-label-container-ChuX8 {
+  width: 26px;
+  height: 26px;
+  padding: 2px;
+  transform: none;
+}
 
+.board-content-nPWv1 .meta-item-container-Tj0Ib .poster-container-qkw48 .dismiss-icon-layer-BWztF {
+  width: 32px;
+  height: 32px;
+  background: rgb(11 13 16 / 85%);
+}
 
+.board-content-nPWv1 .meta-item-container-Tj0Ib .poster-container-qkw48 .play-icon-layer-vpQIo {
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+}
 
+.board-content-nPWv1 .meta-item-container-Tj0Ib:is(:hover, :focus-within, .selected, .active)
+  .poster-container-qkw48 .play-icon-layer-vpQIo {
+  opacity: 1;
+  transform: none;
+}
 
+.board-content-nPWv1 .meta-item-container-Tj0Ib .poster-container-qkw48 .progress-bar-layer-LVYYi {
+  bottom: 10px;
+  left: 4%;
+  right: 4%;
+  height: clamp(4px, 0.34vw, 7px);
+  background: rgb(20 21 24 / 72%);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+}
 
+.board-content-nPWv1 .poster-container-qkw48 .progress-bar-layer-LVYYi .progress-bar-w1rNN {
+  background-color: var(--kai-accent, #ffc45c);
+  border-radius: inherit;
+}
+
+@media (max-width: 1000px) {
+  .board-content-nPWv1 .continue-watching-row-ZiNSa .meta-items-container-qcuUA {
+    --continue-count: 3;
+  }
+}
+
+@media (max-width: 640px) {
+  .board-content-nPWv1 .continue-watching-row-ZiNSa .meta-items-container-qcuUA {
+    --continue-count: 2;
+  }
+
+  .board-content-nPWv1 .header-container-tR3Ev :is(.title-container-Mkwnq, .title-c96m9) {
+    font-size: 19px;
+  }
+}
+
+@media (max-width: 440px) {
+  .board-content-nPWv1 .continue-watching-row-ZiNSa .header-container-tR3Ev {
+    gap: 3px;
+  }
+
+  .kai-rail-controls button {
+    width: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-content-nPWv1 .meta-item-container-Tj0Ib .poster-container-qkw48,
+  .board-content-nPWv1 .meta-item-container-Tj0Ib .poster-container-qkw48 :is(.poster-image-layer-KimPZ, .play-icon-layer-vpQIo) {
+    transition: none !important;
+    transform: none !important;
+  }
+}

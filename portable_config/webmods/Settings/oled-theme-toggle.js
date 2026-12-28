@@ -1,6 +1,6 @@
 /**
  * @name OLED Theme Toggle
- * @description Toggle between OLED-friendly pure black theme and default purple theme
+ * @description Toggle between pure black and the cinema theme
  * @version 1.3.1
  * @author allecsc
  * @changelog v1.3.1 - Performance optimization: Added 50ms debounce to MutationObserver.
@@ -16,8 +16,8 @@
     OBSERVER_TIMEOUT_MS: 10000,
     THEMES: {
       default: {
-        primary: "#0c0b11",
-        secondary: "#1a173e",
+        primary: "#0b0d10",
+        secondary: "#171b21",
       },
       oled: {
         primary: "#000000",
@@ -38,6 +38,8 @@
   const ThemeManager = {
     apply(theme) {
       const root = document.documentElement;
+      root.style.setProperty("--kai-bg", theme.primary);
+      root.style.setProperty("--kai-surface", theme.secondary);
       root.style.setProperty("--primary-background-color", theme.primary);
       root.style.setProperty("--secondary-background-color", theme.secondary);
     },

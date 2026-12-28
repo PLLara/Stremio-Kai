@@ -1181,23 +1181,19 @@ class MetadataHoverPopupService {
     const lazyImages = contentElement.querySelectorAll("img.lazy");
     lazyImages.forEach((img) => this.imageObserver.observe(img));
 
-    // Listen for transition end to enable overflow
-    const handleTransitionEnd = (e) => {
-      if (
-        e.propertyName === "transform" &&
-        this.popup.classList.contains("content-loaded")
-      ) {
-        this.popup.classList.add("ready"); // Allow overflow content to show
-        this.popup.removeEventListener("transitionend", handleTransitionEnd);
-        PopupUtils.log(
-          "debug",
-          "Popup expansion complete, overflow now visible",
-        );
+    // Reduced motion, instant loads and interrupted transitions may never fire
+    // transitionend. Resolve just this popup's own transition before revealing it.
+    const popup = this.popup;
+    const owner = this.activeContainer;
+    const expansion = popup.getAnimations().filter((a) => a.transitionProperty === "transform");
+    Promise.allSettled(expansion.map((a) => a.finished)).then(() => {
+      if (popup !== this.popup || this.activeContainer !== owner ||
+          !popup.classList.contains("content-loaded")) return;
+      popup.classList.add("ready");
+      if (this.enrichmentContainer === owner && this.pendingEnrichment) {
+        this.scheduleEnrichment();
       }
-    };
-
-    this.popup.addEventListener("transitionend", handleTransitionEnd);
-    PopupUtils.log("debug", "Updated popup content with CSS animation");
+    });
 
     // Execute callback after DOM updates
     if (callback) {
@@ -1221,33 +1217,21 @@ class MetadataHoverPopupService {
       return;
     }
 
-    // Wait for popup to be ready before accepting updates
-    if (!this.popup.classList.contains("ready")) {
-      PopupUtils.log(
-        "debug",
-        "Popup not ready yet, delaying enrichment update",
-      );
-      // Retry after a short delay
-      setTimeout(() => this.queueEnrichmentUpdate(metadata, container), 100);
-      return;
-    }
+    this.pendingEnrichment = this.enrichmentContainer === container
+      ? { ...this.pendingEnrichment, ...metadata }
+      : metadata;
+    this.enrichmentContainer = container;
+    if (this.popup?.classList.contains("ready")) this.scheduleEnrichment();
+  }
 
-    // Merge with any pending enrichment
-    if (this.pendingEnrichment) {
-      // Deep merge - new data takes precedence
-      this.pendingEnrichment = { ...this.pendingEnrichment, ...metadata };
-      PopupUtils.log("debug", "Merged enrichment update with pending");
-    } else {
-      this.pendingEnrichment = metadata;
-      this.enrichmentContainer = container;
-    }
-
+  scheduleEnrichment() {
     // Clear existing timer and restart debounce
     if (this.enrichmentDebounceTimer) {
       clearTimeout(this.enrichmentDebounceTimer);
     }
 
     this.enrichmentDebounceTimer = setTimeout(() => {
+      if (!this.popup?.classList.contains("ready")) return;
       if (
         this.pendingEnrichment &&
         this.enrichmentContainer === this.activeContainer
@@ -1807,6 +1791,10 @@ class MetadataHoverPopupService {
       clearInterval(this.cleanupInterval);
       this.cleanupInterval = null;
     }
+
+    clearTimeout(this.enrichmentDebounceTimer);
+    this.pendingEnrichment = null;
+    this.enrichmentContainer = null;
 
     // Remove single popup
     if (this.popup && this.popup.parentNode) {

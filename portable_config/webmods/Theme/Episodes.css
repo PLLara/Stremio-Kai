@@ -1,427 +1,308 @@
-
-/* Drop-shadow for all elements */
-.metadetails-container-K_Dqa .metadetails-content-Uz5EV .meta-preview-ES0h3,
-.videos-list-container-NepX5,
-.streams-list-container-xYMJo {
-    filter: var(--shadow);
-}
-
-/* Dropdown menu fix */
-.label-container-XOyzm .menu-container-B6cqK.menu-direction-bottom-right-aJ89V {
-    background: var(--background);
-    z-index: 3;
-}
-
+/* The native detail page owns the backdrop. A single soft transition keeps the
+   left reading column clear while preserving the selected show's artwork. */
 .metadetails-container-K_Dqa {
-    background: var(--background);
+    isolation: isolate;
+    color: var(--kai-text);
 }
 
-/*=============================================
-=            DESCRIPTION CONTAINER            =
-=============================================*/
-
-.meta-preview-container-o22hc .meta-info-container-ub8AH,
-.meta-preview-container-o22hc .action-buttons-container-XbKVa {
-    padding-left: 20px;
+.metadetails-container-K_Dqa .background-image-layer-wJa90 {
+    background: var(--kai-bg);
 }
 
-.meta-links-container-dh69_ .links-container-C8Mw9,
-.meta-preview-container-o22hc .meta-info-container-ub8AH .meta-links-Xiao3 {
-    overflow: visible;
+.metadetails-container-K_Dqa .background-image-layer-wJa90 .background-image-tSjYu {
+    object-position: center 25%;
+    opacity: 0.42;
+    mask-image: linear-gradient(115deg, #0003 5%, #0009 60%, #000 100%);
 }
 
-.meta-preview-container-o22hc .meta-info-container-ub8AH .runtime-release-info-container-BGd_r {
-    overflow: visible;
+.metadetails-container-K_Dqa .metadetails-content-Uz5EV .meta-preview-ES0h3 {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: clamp(14px, 3vh, 36px) var(--kai-gutter) clamp(14px, 2vh, 28px);
 }
 
-/*=====  End of DESCRIPTION CONTAINER  ======*/
-
-
-
-/*=============================================
-=            BUTTONS            =
-=============================================*/
-
-.meta-preview-container-o22hc .action-buttons-container-XbKVa .action-button-XIZa3,
-.meta-links-container-dh69_ .links-container-C8Mw9 .link-container-gHxPW,
-.meta-preview-container-o22hc .ratings-zUtHH,
-.multiselect-menu-qMdaj,
-.seasons-bar-container-nOZjG .prev-season-button-bs1GQ,
-.seasons-bar-container-nOZjG .next-season-button-RrYAq,
-.streams-list-container-xYMJo .select-choices-wrapper-xGzfs .back-button-container-cJ4bk {
-    border: 1px solid transparent;
-    box-shadow: var(--box-shadow);
-
-    transition: 0.2s all ease-in-out;
+.metadetails-container-K_Dqa .metadetails-content-Uz5EV .spacing-rgIYg {
+    flex: 0;
 }
 
-.meta-preview-container-o22hc .action-buttons-container-XbKVa .action-button-XIZa3:hover,
-.meta-links-container-dh69_ .links-container-C8Mw9 .link-container-gHxPW:hover,
-.meta-preview-container-o22hc .ratings-zUtHH:hover,
-.multiselect-menu-qMdaj:hover,
-.seasons-bar-container-nOZjG .prev-season-button-bs1GQ:hover,
-.seasons-bar-container-nOZjG .next-season-button-RrYAq:hover,
-.streams-list-container-xYMJo .select-choices-wrapper-xGzfs .back-button-container-cJ4bk:hover {
-    background: none;
-    backdrop-filter: var(--backdrop-filter);
-
-    border-color: var(--primary-accent-color);
-    box-shadow: var(--box-shadow), var(--outer-glow);
-
-    outline: var(--focus-outline-size) solid var(--primary-accent-color);
-}
-
-.meta-preview-container-o22hc .action-buttons-container-XbKVa .action-button-XIZa3:active,
-.meta-links-container-dh69_ .links-container-C8Mw9 .link-container-gHxPW:active,
-.meta-preview-container-o22hc .ratings-zUtHH:active,
-.seasons-bar-container-nOZjG .prev-season-button-bs1GQ:active,
-.seasons-bar-container-nOZjG .next-season-button-RrYAq:active,
-.streams-list-container-xYMJo .select-choices-wrapper-xGzfs .back-button-container-cJ4bk:active {
-    background: var(--background);
-
-    border-color: var(--accent);
-    box-shadow: var(--box-shadow);
-    
-    transform: scale(0.95);
-}
-
-.imdb-button-container-gGjxp {
-    border: 1px solid transparent;
-    border-radius: 99px !important;
-
-    transition: 0.2s all ease-in-out;
-}
-
-.imdb-button-container-gGjxp:hover {
-    background: none;
-    backdrop-filter: var(--backdrop-filter);
-
-    border-color: var(--primary-accent-color) !important;
-    box-shadow: var(--box-shadow), var(--outer-glow);
-}
-
-.imdb-button-container-gGjxp:active {
-    background: var(--background);
-
-    border-color: var(--accent);
-    box-shadow: var(--box-shadow);
-    
-    transform: scale(0.95);
-}
-
-.multiselect-menu-qMdaj:active {
-    background: var(--background);
-
-    border-color: var(--accent);
-    box-shadow: var(--box-shadow);
-}
-
-
-/*=====  End of BUTTONS  ======*/
-
-
-
-
-/*=============================================
-=            EPISODE LIST            =
-=============================================*/
-
-/* Episodes Container */
-.metadetails-container-K_Dqa .metadetails-content-Uz5EV .videos-list-nE0LJ, .metadetails-container-K_Dqa .metadetails-content-Uz5EV .streams-list-Y1lCM {
-    border-left: 1px solid var(--accent);
-    border-top: 1px solid var(--accent);
-    border-bottom-left-radius: 0;
-    box-shadow: var(--box-shadow), var(--outer-glow)!important;
+.metadetails-container-K_Dqa .metadetails-content-Uz5EV :is(.videos-list-nE0LJ, .streams-list-Y1lCM) {
+    flex: 0 0 clamp(400px, 39vw, 780px);
+    min-width: 0;
+    padding-top: 8px;
+    background: color-mix(in srgb, var(--kai-bg) 94%, transparent);
     backdrop-filter: none;
+    border-radius: 16px 0 0 0;
 }
 
-.metadetails-container-K_Dqa .metadetails-content-Uz5EV .videos-list-nE0LJ,
-.metadetails-container-K_Dqa .metadetails-content-Uz5EV .streams-list-Y1lCM {
-    flex: 0 0 37vw;
+:is(.videos-list-container-NepX5, .streams-list-container-xYMJo) :is(.videos-container-msX8s, .streams-container-bbSc4) {
+    padding: 4px clamp(12px, 1.25vw, 24px) 1.5rem;
+    scroll-padding-block: 6px;
 }
 
-.videos-list-container-NepX5 .videos-container-msX8s {
-    z-index: -1;
+.seasons-bar-container-nOZjG,
+.streams-list-container-xYMJo .select-choices-wrapper-xGzfs {
+    z-index: 3;
+    gap: 8px;
+    overflow: visible;
 }
 
-.videos-list-container-NepX5 .notifications-toggle-PaWY3 {
-    justify-content: center;
+.seasons-bar-container-nOZjG :is(.prev-season-button-bs1GQ, .next-season-button-RrYAq),
+.streams-list-container-xYMJo .select-choices-wrapper-xGzfs .back-button-container-cJ4bk {
+    min-height: 42px;
+    background-color: var(--kai-surface);
+    border-radius: 8px;
 }
 
-/* Thumbnail size always fits container */
-.video-container-ezBpK .thumbnail-container-Zm8Cl .thumbnail-J81W3,
-.video-container-ezBpK .thumbnail-container-Zm8Cl .placeholder-icon-GNOI3 {
-	height: 100%;
-	width: 100%;
+.streams-list-container-xYMJo .select-choices-wrapper-xGzfs .episode-title-dln_c {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-weight: 650;
 }
 
-/* Episode Item Container */
-.video-container-ezBpK {
-    position: relative !important;
+.streams-list-container-xYMJo .select-choices-wrapper-xGzfs .select-input-container-irGn_ {
+    flex: 1 0 40%;
 }
 
-/* Thumbnail container */
-.video-container-ezBpK .thumbnail-container-Zm8Cl {
-    width: clamp(180px, 15vw, 350px);
-    aspect-ratio: 16 / 9;
-    flex: 0 0 auto !important;
-    align-self: flex-start !important;
+:is(.streams-list-container-xYMJo, .videos-list-container-NepX5) .menu-container-B6cqK {
+    z-index: 4;
+    background-color: var(--kai-surface);
 }
 
-/* Episode's progress bar */
-.video-container-ezBpK .thumbnail-container-Zm8Cl .progress-bar-container-w8eFT {
-    backdrop-filter: var(--backdrop-filter);
+/* Let filenames and subtitles wrap. The original single line pushed the play
+   control off-screen for long release names. */
+.streams-container-bbSc4 .stream-container-JPdah {
+    min-width: 0;
+    min-height: 80px;
+    padding: 14px;
+    column-gap: clamp(8px, 0.75vw, 16px);
+    background: var(--kai-surface);
+    border-radius: 10px;
+    margin-bottom: 9px;
+    transition: background-color 120ms ease;
 }
 
-.video-container-ezBpK .thumbnail-container-Zm8Cl .progress-bar-container-w8eFT .progress-bar-E23CT {
-    height: 0.6rem;
-    background-color: var(--tertiary-accent-color);
+.stream-container-JPdah .info-container-TihQo {
+    max-width: 25%;
+    gap: 8px;
 }
 
-/* Episode's released text */
-.video-container-ezBpK .info-container-xyynk .flex-row-container-CAyQu .released-container-XLPqf {
-    font-size: 1rem;
-    margin-right: 4px;
-    display: none;
+.stream-container-JPdah .info-container-TihQo :is(.thumbnail-whoms, .placeholder-icon-znYz0) {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16/9;
+    border-radius: 6px;
 }
 
-/* Remove search bar for episodes */
-.videos-list-nE0LJ.videos-list-container-NepX5 .search-bar-container-p4tSt {
-    display: none;
+.stream-container-JPdah .info-container-TihQo .addon-name-tC8PX {
+    width: auto;
+    overflow-wrap: anywhere;
+    color: var(--kai-text);
+    font-weight: 700;
+    font-size: clamp(14px, 1.05vw, 18px);
+    line-height: 1.36;
 }
 
 .stream-container-JPdah .description-container-vW_De {
-    text-wrap: auto;
+    min-width: 0;
+    flex: 1 1 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    color: var(--kai-muted);
+    font-size: clamp(14px, 0.95vw, 17px);
+    line-height: 1.48;
+    -webkit-line-clamp: unset;
 }
 
-/*=====  End of EPISODE LIST  ======*/
+.stream-container-JPdah .icon-rAZvO {
+    opacity: 1;
+    background: #ffffff12;
+    color: var(--kai-text);
+    width: 40px;
+    height: 40px;
+    padding: 10px;
+    transition: color 120ms ease, background-color 120ms ease;
+}
 
+.stream-container-JPdah .menu-icon-JD2rP {
+    margin-right: 0;
+    color: var(--kai-muted);
+}
 
+.stream-container-JPdah:is(:hover, :focus, .selected),
+.video-container-ezBpK:is(:hover, :focus, .active, .selected-AfK31) {
+    background: color-mix(in srgb, var(--kai-surface), white 7%);
+}
 
+.stream-container-JPdah:is(:hover, :focus, .selected) .icon-rAZvO {
+    color: #18130a;
+    background: var(--kai-accent);
+}
 
-
-/*=============================================
-=            UPCOMING/WATCHED OVERLAY         =
-=============================================*/
-
-/* Position overlay container on thumbnail (works both before and after JS reparenting) */
+/* Scale the same episode item for the listing and the in-player drawer. */
 .video-container-ezBpK {
-    position: relative !important;
+    position: relative;
+    padding: 10px;
+    border-radius: 10px;
+    margin-bottom: 6px;
+    transition: background-color 120ms ease;
+}
+
+.video-container-ezBpK.selected-AfK31 {
+    animation: none;
 }
 
 .video-container-ezBpK .thumbnail-container-Zm8Cl {
-    position: relative !important;
+    flex: 0 0 35%;
+    align-self: flex-start;
+    aspect-ratio: 16/9;
+    border-radius: 7px;
 }
 
-/* Base overlay container styling prior to DOM reparenting */
-.video-container-ezBpK .upcoming-watched-container-msCaq {
-    position: absolute !important;
-    top: 8px !important;
-    left: 8px !important;
-    width: clamp(180px, 15vw, 350px) !important;
-    aspect-ratio: 16 / 9 !important;
-    height: auto !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    pointer-events: none !important;
-    z-index: 2 !important;
-    opacity: 1 !important;
-    visibility: visible !important;
+.video-container-ezBpK .thumbnail-container-Zm8Cl :is(.thumbnail-J81W3, .placeholder-icon-GNOI3) {
+    width: 100%;
+    height: 100%;
 }
 
-/* Once reparented inside thumbnail container */
+.video-container-ezBpK .thumbnail-container-Zm8Cl .progress-bar-container-w8eFT .progress-bar-E23CT {
+    height: 4px;
+    background: var(--kai-accent);
+}
+
+.video-container-ezBpK .info-container-xyynk {
+    padding: 0 0 0 clamp(10px, 1vw, 16px);
+    min-width: 0;
+    justify-content: flex-start;
+    gap: 4px;
+}
+
+.video-container-ezBpK .info-container-xyynk .title-container-NcfV9 {
+    color: var(--kai-text);
+    font-size: clamp(15px, 1.15vw, 21px);
+    font-weight: 700;
+    line-height: 1.3;
+    margin: 0;
+}
+
+.video-container-ezBpK .info-container-xyynk .flex-row-container-CAyQu .released-container-XLPqf {
+    font-size: max(13px, 0.85rem);
+    color: var(--kai-muted);
+    opacity: 1;
+    padding: 0;
+}
+
+/* The enhancer moves played/upcoming flags into each thumbnail after load.
+   Until then the badges keep their native inline layout. */
 .thumbnail-container-Zm8Cl .upcoming-watched-container-msCaq {
-    top: 0 !important;
-    left: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
+    position: absolute;
+    inset: 6px 6px auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    pointer-events: none;
 }
 
-/* Neutral Overlay Panel (No blur) */
-.video-container-ezBpK .upcoming-watched-container-msCaq .watched-container-gvzs3,
-.video-container-ezBpK .upcoming-watched-container-msCaq .upcoming-container-LXfQ7 {
-    position: absolute !important;
-    top: 0 !important;
-    left: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
-    max-width: none !important;
-    max-height: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    box-sizing: border-box !important;
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 4px !important;
-    background: rgba(0, 0, 0, 0.55) !important;
-    border-radius: inherit !important;
-    pointer-events: none !important;
-    transition: opacity 0.25s ease !important;
+.thumbnail-container-Zm8Cl :is(.watched-container-gvzs3, .upcoming-container-LXfQ7) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    padding: 4px 7px;
+    border-radius: 6px;
+    background: #08090be6;
+    color: var(--kai-text);
 }
 
-/* Smooth fade-out on card hover */
-.video-container-ezBpK:hover .upcoming-watched-container-msCaq .watched-container-gvzs3,
-.video-container-ezBpK:hover .upcoming-watched-container-msCaq .upcoming-container-LXfQ7 {
-    opacity: 0 !important;
+.thumbnail-container-Zm8Cl .flag-icon-RDrvf {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    color: var(--kai-accent);
 }
 
-/* Hide default SVG icons */
-.video-container-ezBpK .upcoming-watched-container-msCaq .flag-icon-RDrvf {
-    display: none !important;
+.thumbnail-container-Zm8Cl .flag-label-zJloD {
+    font-size: 12px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-/* White Checkmark for Watched (1:1 matching Library.css) */
-.video-container-ezBpK .upcoming-watched-container-msCaq .watched-container-gvzs3::before {
-    content: '';
-    display: block;
-    width: 32px;
-    height: 16px;
-    border-left: 4px solid #fff;
-    border-bottom: 4px solid #fff;
-    transform: rotate(-45deg);
-    margin-bottom: 6px;
-    box-sizing: border-box;
+.episode-description-spe {
+    max-height: 6em;
+    overflow-y: auto;
+    font-size: clamp(14px, 0.92vw, 17px);
+    color: var(--kai-muted);
+    line-height: 1.5;
+    text-wrap: pretty;
 }
 
-/* White Schedule SVG Icon for Upcoming */
-.video-container-ezBpK .upcoming-watched-container-msCaq .upcoming-container-LXfQ7::before {
-    content: '';
-    display: block;
-    width: 32px;
-    height: 32px;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffffff'%3E%3Cpath d='M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm-.22-13h-.06c-.4 0-.72.32-.72.72v4.72c0 .35.18.68.49.86l4.15 2.49c.34.2.78.1.98-.24.21-.34.1-.79-.25-.99l-3.87-2.3V7.72c0-.4-.32-.72-.72-.72z'/%3E%3C/svg%3E");
-    background-size: contain;
-    background-repeat: no-repeat;
-    background-position: center;
-    margin-bottom: 6px;
+.side-drawer-r9EuA {
+    max-width: min(100vw, 44rem);
+    background: var(--kai-bg);
+    box-shadow: -12px 0 40px #0005;
+    backdrop-filter: none;
+    transition: transform 200ms ease-out;
 }
 
-/* Neutral Classy Label */
-.video-container-ezBpK .upcoming-watched-container-msCaq .flag-label-zJloD {
-    color: #e0e0e0 !important;
-    font-weight: 700 !important;
-    font-size: 1.15rem !important;
-    letter-spacing: 0.6px !important;
-    text-transform: none !important;
-}
-
-/*=====  End of UPCOMING/WATCHED  ======*/
-
-
-
-/*=============================================
-=            PLAY BUTTON            =
-=============================================*/ 
-
-.stream-container-JPdah .icon-rAZvO {
-    backdrop-filter: var(--backdrop-filter) !important;
-    background-color: var(--background) !important;
-    box-shadow: 10px 10px 25px 0.1rem var(--accent) inset;
-    transition: all 0.2s ease-in-out;
-}
-
-.stream-container-JPdah .icon-rAZvO:hover {
-    color: var(--tertiary-accent-color);
-    transform: scale(1.15);
-}
-
-.stream-container-JPdah .icon-rAZvO:active {
-    transform: scale(0.95);
-}
-
-
-/*=====  End of PLAY BUTTON  ======*/
-
-
-
-/*=============================================
-=            PLAYER            =
-=============================================*/
-
-/* Gamepad Spatial UI Cursor */
-.layer-qalDW .button-container-zVLH6 {
-    border: 1px solid transparent; /* Base border so :focus-visible border-color has something to paint */
-    transition: all 0.2s ease-in-out;
-}
-
-.layer-qalDW .button-container-zVLH6:focus-visible {
-    background: none;
-    backdrop-filter: var(--backdrop-filter);
-    border-color: var(--primary-accent-color);
-    box-shadow: var(--box-shadow), var(--outer-glow);
-    outline: 2px solid var(--primary-accent-color);
-}
-
-.title-DGh6h {
-    font-size: 1.8rem !important;
-    font-weight: 700 !important;
-}
-
-/* Player action menus */
-.player-container-wIELK .layer-qalDW.menu-layer-HZFG9 {
-    background: var(--background) !important;
-    border: 1px solid var(--accent) !important;
-
-    box-shadow: var(--box-shadow), var(--outer-glow) !important;
-    filter: var(--shadow);
-}
-
-/* Hide broken Cast button from player control bar */
-.control-bar-buttons-menu-container-M6L0_ .button-container-zVLH6:has(path[d*="M91.54 104"]) {
-    display: none !important;
-}
-
-/* Ensure player container always fills 100% of viewport without stream-switch offsets */
 .player-container-wIELK {
     position: relative !important;
     width: 100% !important;
     height: 100% !important;
-    top: 0 !important;
-    left: 0 !important;
+    inset: 0 !important;
     margin: 0 !important;
 }
 
-
-/*=====  End of PLAYER  ======*/
-
-
-
-
-
-/*=============================================
-=            SIDE DRAWER MENU            =
-=============================================*/
-
-.side-drawer-button-lVLKS {
-    background: var(--background) !important;
-    box-shadow: var(--box-shadow), var(--outer-glow) !important;
+.player-container-wIELK .layer-qalDW.menu-layer-HZFG9 {
+    background: var(--kai-surface);
+    border-radius: 12px;
+    box-shadow: 0 12px 44px #0006;
 }
 
-.seasons-bar-container-nOZjG .seasons-popup-label-container-fZcu4 {
-    z-index: 1;
+:is(.metadetails-container-K_Dqa, .side-drawer-r9EuA, .player-container-wIELK) .button-container-zVLH6:focus-visible {
+    outline: 2px solid var(--kai-accent) !important;
+    outline-offset: -2px;
 }
 
-.side-drawer-r9EuA {
-    max-width: 42rem;
-    background: var(--background) !important;
-    border-left: 1px solid var(--accent) !important;
-    box-shadow: var(--box-shadow), var(--outer-glow) !important;
-    filter: var(--shadow);
-    border-radius: 0;
+@media (max-width: 900px) {
+    .metadetails-container-K_Dqa .background-image-layer-wJa90 .background-image-tSjYu {
+        opacity: 0.24;
+    }
+
+    .metadetails-container-K_Dqa .metadetails-content-Uz5EV {
+        display: block;
+        overflow-y: auto;
+    }
+
+    .metadetails-container-K_Dqa .metadetails-content-Uz5EV :is(.videos-list-nE0LJ, .streams-list-Y1lCM) {
+        border-radius: 14px 14px 0 0;
+        overflow: visible;
+    }
+
+    .metadetails-container-K_Dqa .meta-preview-ES0h3 .meta-info-container-ub8AH {
+        flex: auto;
+        max-height: 56vh;
+    }
+
+    .metadetails-container-K_Dqa :is(.videos-container-msX8s, .streams-container-bbSc4) {
+        flex: auto;
+        overflow: visible;
+    }
 }
 
-/* Search button center */
-.side-drawer-r9EuA .info-hhNTg .side-drawer-meta-preview-pB8v6 .action-buttons-container-XbKVa {
-    margin-top: 20px;
-    justify-content: flex-end !important;
-    position: absolute;
-    top: -30px;
+@media (max-width: 480px) {
+    .streams-container-bbSc4 .stream-container-JPdah {
+        padding: 12px;
+        gap: 8px;
+    }
+
+    .stream-container-JPdah .info-container-TihQo:not(:has(img)) {
+        flex-basis: 100%;
+        max-width: 100%;
+    }
 }
 
-.seasons-bar-container-nOZjG {
-    z-index: 3;
+@media (prefers-reduced-motion: reduce) {
+    .side-drawer-r9EuA, .video-container-ezBpK, .streams-container-bbSc4 .stream-container-JPdah,
+    .stream-container-JPdah .icon-rAZvO {
+        transition: none;
+    }
 }
-
-/*=====  End of SIDE DRAWER MENU  ======*/

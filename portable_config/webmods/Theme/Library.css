@@ -1,148 +1,72 @@
+/* Keep the filter strip and the first poster on the same reading edge. */
+.library-container-zM_bj .library-content-PgX4O .selectable-inputs-container-hR3or {
+    padding: clamp(16px, 3vh, 32px) var(--kai-gutter);
+    align-items: center;
+}
 
 .library-container-zM_bj .library-content-PgX4O .meta-items-container-IKrND {
-    padding-left: 2rem;
+    padding: 5px var(--kai-gutter) 2rem;
+    gap: clamp(18px, 2vw, 32px) clamp(12px, 1.4vw, 24px);
+    grid-template-columns: repeat(auto-fill, minmax(clamp(132px, 12vw, 224px), 1fr));
+    scroll-padding-block: 8px;
 }
 
-.library-container-zM_bj .library-content-PgX4O .selectable-inputs-container-hR3or {
-    padding: 1.5rem 2rem;
+:is(.library-container-zM_bj, .discover-container-L6OGL) .meta-item-container-Tj0Ib {
+    padding: 0;
+    min-width: 0;
 }
 
-
-/*=============================================
-=            SORTING BUTTONS            =
-=============================================*/
-
-.chip-L3r9A.active-jnhyP {
-    background-color: var(--accent);
-    box-shadow: var(--box-shadow) !important;
+:is(.library-container-zM_bj, .discover-container-L6OGL) .meta-item-container-Tj0Ib .poster-container-qkw48 {
+    border-radius: 10px;
+    background: var(--kai-surface);
 }
 
-.chip-L3r9A {
-    transition: 0.2s all ease-in-out;
+:is(.library-container-zM_bj, .discover-container-L6OGL) .meta-item-container-Tj0Ib:is(:focus-visible, :hover) .poster-container-qkw48 {
+    outline: 2px solid var(--kai-accent);
+    outline-offset: 2px;
 }
 
-.chip-L3r9A:hover {
-    box-shadow: var(--box-shadow);
+/* Leave the poster visible. The native checkmark identifies watched items. */
+.meta-item-container-Tj0Ib .poster-container-qkw48 .watched-icon-layer-bi3DO {
+    width: 26px;
+    height: 26px;
+    background-color: var(--kai-accent);
+    box-shadow: 0 2px 6px #0006;
+    pointer-events: none;
 }
 
-.chip-L3r9A:active {
-    transform: scale(0.95);
+.meta-item-container-Tj0Ib .poster-container-qkw48 .watched-icon-layer-bi3DO .watched-icon-zuUdK {
+    width: 14px;
+    height: 14px;
+    color: #18130a;
 }
 
-/*=====  End of SORTING BUTTONS  ======*/
-
-
-
-
-/*=============================================
-=            WATCHED FLAG GLASS            =
-=============================================*/
-
-.meta-item-container-Tj0Ib .poster-container-qkw48,
-.meta-item-container-Tj0Ib .poster-image-NiV7O {
-    position: relative !important; /* ensure overlay absolutely positions over poster */
+.library-container-zM_bj .chip-L3r9A {
+    color: var(--kai-muted);
+    opacity: 1;
+    padding-inline: 1.1rem;
+    min-height: 40px;
+    border-radius: 8px;
 }
 
-/* Make sure the watched layer covers the full poster image (not the small icon circle) */
-.meta-item-container-Tj0Ib .watched-icon-layer-bi3DO {
-  position: absolute !important;
-  top: 0 !important;
-  left: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 8px !important;
-  background: rgba(0, 0, 0, 0.55) !important; /* darken the poster image */
-  color: #fff !important;
-  border-radius: inherit !important;
-  border: 0 !important;
-  pointer-events: none !important; /* let clicks pass through if needed */
-  opacity: 1 !important;
-  transition: opacity 0.25s ease !important;
+.library-container-zM_bj .chip-L3r9A:hover {
+    background: var(--kai-surface);
+    color: var(--kai-text);
 }
 
-/* Fade out on hover */
-.meta-item-container-Tj0Ib:hover .watched-icon-layer-bi3DO {
-  opacity: 0 !important;
+.library-container-zM_bj .chip-L3r9A.active-jnhyP {
+    background: var(--kai-accent);
+    color: #18130a;
+    font-weight: 700;
 }
 
-/* Hide any existing inner icons/svg so only our pseudo-elements show */
-.meta-item-container-Tj0Ib .watched-icon-layer-bi3DO svg,
-.meta-item-container-Tj0Ib .watched-icon-layer-bi3DO .icon {
-  display: none !important;
+.library-container-zM_bj .selectable-inputs-container-hR3or :focus-visible {
+    outline: 2px solid var(--kai-text);
+    outline-offset: -3px;
 }
 
-/* Ensure no padding/margins interfere with centering */
-.meta-item-container-Tj0Ib .watched-icon-layer-bi3DO {
-  padding: 0 !important;
-  margin: 0 !important;
-  box-sizing: border-box !important;
+@media (max-width: 540px) {
+    .library-container-zM_bj .library-content-PgX4O .meta-items-container-IKrND {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
-
-/* White checkmark */
-.meta-item-container-Tj0Ib .watched-icon-layer-bi3DO::before {
-  content: '';
-  display: block;
-  width: 32px;
-  height: 16px;
-  border-left: 4px solid #fff;
-  border-bottom: 4px solid #fff;
-  transform: rotate(-45deg);
-  margin-bottom: 6px; /* spacing between check and label */
-  box-sizing: border-box;
-}
-
-/* Watched label */
-.meta-item-container-Tj0Ib .watched-icon-layer-bi3DO::after {
-  content: 'Watched';
-  display: block;
-  color: #e0e0e0;
-  font-weight: 700;
-  font-size: 1.15rem;
-  letter-spacing: 0.6px;
-  text-transform: none;
-}
-
-
-/*=====  End of WATCHED FLAG GLASS  ======*/
-
-
-
-
-/*=============================================
-=            3DOT DROPDOWN MENU            =
-=============================================*/
-
-.meta-item-container-Tj0Ib .title-bar-container-1Ba0x .menu-label-container-ChuX8 .menu-container-B6cqK.menu-direction-top-right-tmrFG {
-    left: 25px !important;
-    bottom: 1% !important;
-
-    border: 1px solid var(--primary-accent-color);
-}
-
-.meta-item-container-Tj0Ib .title-bar-container-1Ba0x .menu-label-container-ChuX8 .menu-container-B6cqK.menu-direction-bottom-right-aJ89V {
-    left: 25px !important;
-    top: -1% !important;
-
-    border: 1px solid var(--primary-accent-color);
-}
-
-.meta-item-container-Tj0Ib .title-bar-container-1Ba0x .menu-label-container-ChuX8 .menu-container-B6cqK.menu-direction-bottom-left-Dvtqk {
-    right: 25px !important;
-    top: -1% !important;
-
-    border: 1px solid var(--primary-accent-color);
-}
-
-.meta-item-container-Tj0Ib .title-bar-container-1Ba0x .menu-label-container-ChuX8 .menu-container-B6cqK.menu-direction-top-left-ongjn {
-    bottom: -200% !important;
-    right: 25px !important;
-
-    border: 1px solid var(--primary-accent-color);
-}
-
-/*=====  End of 3DOT DROPDOWN MENU  ======*/
-

@@ -6,6 +6,24 @@ local worker = utils.join_path(dir, "download.py")
 local status = utils.join_path(os.getenv("TEMP") or dir, "kai-download-" .. utils.getpid() .. ".txt")
 local job
 local overlay = mp.create_osd_overlay("ass-events")
+local last_path, last_state
+
+-- Publish only the state and percentage. Paths and torrent URLs stay local.
+local function publish(value)
+    mp.set_property("user-data/kai-download", value)
+end
+
+local function refresh()
+    if job then
+        publish(job.progress or "starting")
+    else
+        publish(last_path == mp.get_property("path") and last_state or "idle")
+    end
+end
+
+mp.register_event("file-loaded", refresh)
+mp.register_event("end-file", function() if not job then publish("idle") end end)
+refresh()
 
 local function show_progress()
     local file = io.open(status, "r")
@@ -13,12 +31,15 @@ local function show_progress()
     local done, total = file:read("*n", "*n")
     file:close()
     if not done or not total or total <= 0 then return end
+    local percent = math.min(99, math.floor(done * 100 / total))
+    job.progress = tostring(percent)
+    publish(job.progress)
     overlay.res_y = 720
     overlay.data = string.format(
         "{\\an8\\fs21\\bord2\\shad0\\1c&HFFFFFF&\\3c&H181421&\\pos(%d,92)}" ..
         "Baixando  %d%%   ·   %.2f / %.2f GB   ·   Ctrl+D para pausar",
         math.floor(360 * mp.get_property_number("osd-dimensions/aspect", 16/9)),
-        math.min(99, math.floor(done * 100 / total)), done / 1e9, total / 1e9)
+        percent, done / 1e9, total / 1e9)
     overlay:update()
 end
 
@@ -47,6 +68,7 @@ local function toggle()
     if #filters > 0 then source = source .. "?" .. table.concat(filters, "&") end
     os.remove(status)
     job = {}
+    refresh()
     mp.osd_message("Preparando download…", 1)
     timer:resume()
     job.id = mp.command_native_async({
@@ -61,18 +83,36 @@ local function toggle()
         os.remove(status)
         local paused = job.paused
         job = nil
+        last_path = url
         if ok and result.status == 0 and result.stdout ~= "" then
+            last_state = "saved"
             mp.osd_message(result.stdout, 6)
         elseif paused then
+            last_state = "paused"
             mp.osd_message("Download pausado. Use Baixar no mesmo vídeo para retomar.", 5)
+        elseif ok and result.status == 1 and result.stdout ~= "" then
+            last_state = "error"
+            mp.osd_message(result.stdout, 6)
         else
+            last_state = "error"
             mp.msg.error(result and result.stderr or "Could not start downloader")
             mp.osd_message("Falha ao iniciar o download. Verifique o Python do Kai.", 5)
         end
+        refresh()
     end)
 end
 
 mp.register_script_message("toggle-download", toggle)
+local browsing = false
+mp.register_script_message("browse-downloads", function()
+    if browsing then return end
+    browsing = true
+    mp.command_native_async({
+        name = "subprocess",
+        args = { python, worker, "--browse" },
+        playback_only = false,
+    }, function() browsing = false end)
+end)
 mp.add_key_binding("Ctrl+d", "toggle-download", toggle)
 mp.register_event("shutdown", function()
     if job then mp.abort_async_command(job.id) end

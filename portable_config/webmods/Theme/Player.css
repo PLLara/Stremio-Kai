@@ -1,0 +1,90 @@
+/* Paint only the controls. The native MPV video lives behind the WebView. */
+.player-container-wIELK .layer-qalDW.nav-bar-layer-r9HT5 {
+  padding-inline: clamp(12px, 2.3vw, 54px);
+  height: clamp(60px, 5.5vw, 96px);
+}
+
+.player-container-wIELK .layer-qalDW.nav-bar-layer-r9HT5::before,
+.player-container-wIELK .layer-qalDW.control-bar-layer-m2jto::before {
+  height: calc(100% + 36px);
+  box-shadow: none;
+  background: linear-gradient(to bottom, #050709df, transparent);
+  pointer-events: none;
+}
+
+.player-container-wIELK .layer-qalDW.control-bar-layer-m2jto::before {
+  background: linear-gradient(to top, #050709ea, #05070980 60%, transparent);
+}
+
+.player-container-wIELK .layer-qalDW.nav-bar-layer-r9HT5 .title-DGh6h {
+  font: 600 clamp(16px, 1.27vw, 24px)/1.4 var(--kai-font);
+  padding-inline: 12px;
+  white-space: nowrap;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.player-container-wIELK .horizontal-nav-bar-container-Y_zvK .back-button-container-lDB1N {
+  margin: 0;
+  width: 44px;
+  height: 44px;
+  opacity: 1;
+}
+
+.player-container-wIELK .control-bar-container-xsWA7 {
+  padding: 0 clamp(12px, 2.3vw, 54px) 10px;
+}
+
+.player-container-wIELK .control-bar-container-xsWA7 .seek-bar-I7WeY {
+  --track-size: 5px;
+  --thumb-size: 14px;
+  height: 44px;
+}
+
+.player-container-wIELK .seek-bar-container-JGGTa .label-QFbsS {
+  font-size: clamp(14px, 1vw, 18px);
+  font-variant-numeric: tabular-nums;
+  width: 5em;
+}
+
+.player-container-wIELK .seek-bar-I7WeY .slider-hBDOf .track-gItfW {
+  background: white;
+  opacity: .29;
+}
+
+.player-container-wIELK .layer-qalDW.menu-layer-HZFG9 {
+  color: var(--kai-text);
+  background: var(--kai-surface);
+  box-shadow: var(--box-shadow);
+  border-radius: 14px;
+  backdrop-filter: none;
+}
+
+.player-container-wIELK .control-bar-buttons-container-SWhkU .control-bar-button-FQUsj {
+  height: clamp(44px, 4.2vw, 76px);
+  width: clamp(40px, 4vw, 70px);
+  border-radius: 9px;
+  transition: background-color 120ms ease;
+}
+
+.player-container-wIELK .control-bar-button-FQUsj:not(.disabled):hover {
+  background-color: rgb(255 255 255 / 14%);
+}
+
+.player-container-wIELK .control-bar-buttons-container-SWhkU .control-bar-button-FQUsj .icon-qy6I6 {
+  width: clamp(23px, 2vw, 39px);
+  height: clamp(23px, 2vw, 39px);
+}
+
+@media (max-width: 640px) {
+  .player-container-wIELK .layer-qalDW.nav-bar-layer-r9HT5 {
+    padding-inline: 5px;
+  }
+  .player-container-wIELK .layer-qalDW.nav-bar-layer-r9HT5 .title-DGh6h {
+    padding-inline: 4px;
+    font-size: 14px;
+  }
+  .player-container-wIELK .control-bar-container-xsWA7 {
+    padding-inline: 6px;
+  }
+}

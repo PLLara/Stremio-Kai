@@ -1,1031 +1,465 @@
-// Ensure namespace exists
 window.HeroPlugin = window.HeroPlugin || {};
 
-/**
- * Decodes HTML entities in a string back to their literal characters.
- * Required because metadata is HTML-encoded at ingestion (for innerHTML safety),
- * but textContent assignments and DOM property writes render entities literally.
- *
- * Uses a throwaway <textarea> — the standard safe browser approach.
- * A <textarea> never executes scripts, so this is not an XSS risk.
- *
- * @param {string|null} str - Potentially HTML-encoded string
- * @returns {string|null} Decoded string, or the original value if not a string
- */
-function decodeHTML(str) {
-  if (!str || typeof str !== "string") return str;
-  const ta = document.createElement("textarea");
-  ta.innerHTML = str;
-  return ta.value;
-}
+(() => {
+  const plugin = window.HeroPlugin;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const decoder = document.createElement("textarea");
 
-// IMDb rating color calculation - uses shared utility from ratingsUtils
-const IMDbColorCalculator = {
-  calculateColor: (rating) => {
-    const ratingsUtils = window.MetadataModules?.ratingsUtils;
-    if (ratingsUtils) {
-      return ratingsUtils.getIMDbColor(rating);
-    }
-    // Fallback if shared util not loaded
-    return "rgb(245, 197, 24)"; // Default gold
-  },
-};
+  function decode(value) {
+    if (!value) return "";
+    if (typeof value !== "string" || !value.includes("&")) return String(value);
+    decoder.innerHTML = value;
+    return decoder.value;
+  }
 
-window.HeroPlugin.UI = {
-  // Cache for DOM elements to avoid repeated queries
-  elements: {
-    container: null,
-    image: null,
-    logo: null,
-    description: null,
-    info: null,
-    genres: null,
-    actions: null,
-    watchButton: null,
-    metaLine: null,
-    ratings: null,
-    tags: null,
-  },
+  function titleName(title) {
+    return decode(title.extractedTitle || title.title || title.name || title.originalTitle);
+  }
 
-  /**
-   * Resets the internal DOM element cache.
-   * Call this when the banner is destroyed or re-created.
-   */
-  resetElementCache() {
-    this.elements = {
-      container: null,
-      image: null,
-      logo: null,
-      description: null,
-      info: null,
-      genres: null,
-      actions: null,
-      watchButton: null,
-      metaLine: null,
-      ratings: null,
-      tags: null,
+  function formatRuntime(value) {
+    if (!value || value === "Unknown") return "";
+    const minutes = /^(\d+)(?:\s*min)?$/i.exec(String(value))?.[1];
+    if (!minutes) return String(value);
+    if (+minutes < 60) return minutes + " min";
+    const rest = minutes % 60;
+    return Math.floor(minutes / 60) + "h" + (rest ? " " + rest + "min" : "");
+  }
+
+  // Cached enrichments and the built-in cold-start titles use different keys.
+  function details(title) {
+    const id = title.imdb || title.id || title.extractedIds?.imdb;
+    const type = title.type || title.extractedType || "movie";
+    const name = titleName(title);
+    const seasons = parseInt(title.seasons, 10);
+    const year = title.releaseInfo || title.year;
+    const meta = [
+      year ? String(year).replace(/(\d)-(?=\d)/, "$1–") : "",
+      type === "series" && seasons > 0
+        ? seasons + (seasons === 1 ? " temporada" : " temporadas")
+        : "",
+      formatRuntime(title.duration || title.runtime),
+      title.isAnime ? title.studio?.name : title.network?.name,
+    ].filter(Boolean);
+
+    return {
+      name, id, type, meta,
+      synopsis: decode(title.plot || title.description || title.tagline),
     };
-  },
+  }
 
-  /**
-   * Helper to generate the Ratings Row HTML using shared utility.
-   */
-  createRatingsHTML(title) {
-    // Use shared RatingsUtils if available
-    const ratingsUtils = window.MetadataModules?.ratingsUtils;
-    if (ratingsUtils) {
-      return ratingsUtils.createRatingsHTML(title, {
-        prefix: "hero-rating",
-        containerClass: "hero-ratings-row",
+  // All media-specific text and attributes are assigned through DOM properties.
+  const markup = `
+    <section class="hero-container" aria-roledescription="carrossel" aria-label="Destaques">
+      <img alt="" class="hero-image" id="heroImage" decoding="async" fetchpriority="high">
+      <div class="hero-overlay">
+        <h1 class="hero-logo-container" id="heroLogo"></h1>
+        <div class="hero-meta-row" id="heroMetaRow"></div>
+        <div class="hero-tags-track"></div>
+        <p class="hero-overlay-description" id="heroDescription"></p>
+        <div class="hero-overlay-actions">
+          <button type="button" class="hero-overlay-button-watch">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M6 3.6a1.1 1.1 0 0 1 1.7-.93l13.1 8.4a1.1 1.1 0 0 1 0 1.86l-13.1 8.4A1.1 1.1 0 0 1 6 20.4Z"/></svg>
+            <span></span>
+          </button>
+          <button type="button" id="heroCatalogToggle" class="hero-catalog-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 4 4-4 4M20 7H4m4 14-4-4 4-4M4 17h16"/></svg>
+            <span></span>
+          </button>
+        </div>
+      </div>
+      <div class="hero-controls" role="group" aria-label="Navegar pelos destaques">
+        <button type="button" class="hero-control-btn" aria-label="Destaque anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+        <div class="hero-indicators"></div>
+        <button type="button" class="hero-control-btn" aria-label="Próximo destaque"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+        <button type="button" class="hero-rotation-toggle"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button>
+      </div>
+      <div class="hero-banner-loader" role="status" hidden><span></span><progress></progress></div>
+    </section>
+  `;
+
+  function renderLogo(heading, title, name) {
+    heading.title = decode(title.originalTitle) || name;
+    heading.textContent = name;
+    heading.classList.toggle("long-title", name.length > 20);
+    if (!title.logo) return;
+    const image = new Image();
+    image.decoding = "async";
+    image.alt = name;
+    image.className = "hero-overlay-image";
+    // Retain the readable title on slow connections and broken logos.
+    image.onload = () => {
+      if (heading.pendingLogo === image) heading.replaceChildren(image);
+    };
+    heading.pendingLogo = image;
+    image.src = title.logo;
+  }
+
+  function renderMetadata(row, title, info) {
+    row.replaceChildren();
+    const utils = window.MetadataModules?.ratingsUtils;
+    const showImdb = window.MetadataModules?.preferences?.get("ratings")?.imdb !== false;
+    const score = Number(title.ratings?.imdb?.score || title.ratingsImdb || title.numericRating);
+    if (showImdb && score > 0 && /^tt\d+$/.test(info.id)) {
+      const link = document.createElement("a");
+      link.className = "hero-score";
+      link.href = "https://www.imdb.com/title/" + info.id + "/";
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1 15.3 8 23 9l-5.6 5.4 1.4 7.6L12 18.4 5.2 22l1.4-7.6L1 9l7.7-1Z"/></svg>';
+      const label = score.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      link.title = "IMDb " + label + "/10";
+      link.setAttribute("aria-label", link.title);
+      link.append(label);
+      row.append(link);
+    }
+    for (const text of info.meta) {
+      const span = document.createElement("span");
+      span.textContent = decode(text);
+      row.append(span);
+    }
+    if (title.contentRating) {
+      const cert = document.createElement("span");
+      cert.className = "hero-certification";
+      cert.textContent = title.contentRating;
+      cert.title = utils?.getContentRatingDefinition?.(title.contentRating) || "";
+      row.append(cert);
+    }
+    // Keep Kai's other rating providers, their links and the user's preferences.
+    if (utils?.createRatingsHTML) {
+      const ratings = { ...title.ratings };
+      delete ratings.imdb;
+      const html = utils.createRatingsHTML({ ...title, ratings }, {
+        prefix: "hero-rating", containerClass: "hero-ratings-row",
+      });
+      if (html) row.insertAdjacentHTML("beforeend", html);
+    }
+    row.scrollLeft = 0;
+  }
+
+  const standardGenres = new Set([
+    "action", "adventure", "animation", "biography", "comedy", "crime",
+    "documentary", "drama", "family", "fantasy", "history", "horror",
+    "mystery", "romance", "sci-fi", "sport", "thriller", "war", "western",
+    "reality-tv", "talk-show", "game-show",
+  ]);
+
+  function renderGenres(track, title, type) {
+    track.replaceChildren();
+    const seen = new Set();
+    for (const value of [title.demographics, title.genres, title.interests].flat()) {
+      const genre = decode(value?.name || value).trim();
+      if (!genre || seen.has(genre.toLowerCase())) continue;
+      seen.add(genre.toLowerCase());
+      const link = document.createElement("a");
+      link.className = "hero-badge";
+      link.textContent = genre;
+      link.href = standardGenres.has(genre.toLowerCase())
+        ? "#/discover/https%3A%2F%2Fv3-cinemeta.strem.io%2Fmanifest.json/" + type + "/top?genre=" + encodeURIComponent(genre)
+        : "#/search?search=" + encodeURIComponent(genre);
+      track.append(link);
+    }
+    track.scrollLeft = 0;
+  }
+
+  // The native preview already has the right links, progress and menu actions.
+  // Add paging only when there are more real entries than can fit on one screen.
+  function bindResumeRail(track) {
+    const header = track.parentElement.querySelector(".header-container-tR3Ev");
+    if (!header) return;
+    const controls = document.createElement("div");
+    controls.className = "kai-rail-controls";
+    controls.innerHTML = `
+      <button type="button" aria-label="Itens anteriores de Continuar assistindo">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+      </button>
+      <button type="button" aria-label="Próximos itens de Continuar assistindo">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </button>`;
+    header.insertBefore(controls, header.querySelector(".see-all-container-MoOtW"));
+    const [prev, next] = controls.children;
+    function update() {
+      const max = track.scrollWidth - track.clientWidth;
+      controls.hidden = max < 2;
+      prev.disabled = track.scrollLeft < 1;
+      next.disabled = track.scrollLeft >= max - 1;
+    }
+    function advance(direction) {
+      const first = track.querySelector(".meta-item-container-Tj0Ib");
+      if (!first) return;
+      const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+      const step = first.offsetWidth + gap;
+      const perPage = Math.max(1, Math.round(track.clientWidth / step));
+      track.scrollBy({
+        left: direction * step * perPage,
+        behavior: reducedMotion.matches ? "instant" : "smooth",
       });
     }
+    prev.addEventListener("click", () => advance(-1));
+    next.addEventListener("click", () => advance(1));
+    track.addEventListener("scroll", update, { passive: true });
+    const layout = new ResizeObserver(update);
+    layout.observe(track);
+    const items = new MutationObserver(update);
+    items.observe(track, { childList: true });
+    update();
+    return () => {
+      layout.disconnect();
+      items.disconnect();
+      track.removeEventListener("scroll", update);
+      controls.remove();
+    };
+  }
 
-    // Fallback: Basic IMDb + MAL if shared util not loaded
-    let html = '<div class="hero-ratings-row">';
-    let hasRatings = false;
+  const UI = plugin.UI = {
+    isBoardPage() {
+      return ["#/", "", "#"].includes(location.hash);
+    },
 
-    // IMDb (Dynamic Color) - Clickable
-    const imdbRating = title.ratings?.imdb?.score || title.ratingsImdb;
-    if (imdbRating) {
-      hasRatings = true;
-      const imdbColor =
-        IMDbColorCalculator?.calculateColor?.(imdbRating) ||
-        "rgb(245, 197, 24)";
-      html += `
-                <button class="hero-rating-item" onclick="event.stopPropagation(); window.open('https://www.imdb.com/title/${
-                  title.imdb
-                }/', '_blank')" title="Open IMDb">
-                    <img src="https://upload.wikimedia.org/wikipedia/commons/5/57/IMDb_Logo_Rectangle.svg" class="hero-rating-logo" alt="IMDb">
-                    <span class="hero-rating-text" style="color: ${imdbColor} !important;">★ ${Number(
-                      imdbRating,
-                    ).toFixed(1)}</span>
-                </button>`;
-    }
+    findParentElement() {
+      return document.querySelector(".board-container-DTN_b .board-content-nPWv1");
+    },
 
-    // MAL Rating if available
-    const malRating = title.ratings?.mal?.score || title.ratingsMal;
-    if (malRating) {
-      hasRatings = true;
-      const malId =
-        title.malId || (Array.isArray(title.mal) ? title.mal[0] : title.mal);
-      const malUrl =
-        title.malUrl ||
-        (malId ? `https://myanimelist.net/anime/${malId}` : null);
+    shouldShowHero() {
+      // Rely on the active board, not the language or visibility of the sidebar.
+      return this.isBoardPage() && !!this.findParentElement() && !plugin.State.isHeroDisabled;
+    },
 
-      if (malUrl) {
-        html += `<button class="hero-rating-item" onclick="event.stopPropagation(); window.open('${malUrl}', '_blank')" title="Open MyAnimeList">`;
-      } else {
-        html += `<div class="hero-rating-item">`;
-      }
-
-      html += `
-                <img src="https://upload.wikimedia.org/wikipedia/commons/9/9b/MyAnimeList_favicon.svg" class="hero-rating-logo" alt="MAL">
-                <span class="hero-rating-text hero-rating-mal">${Number(
-                  malRating,
-                ).toFixed(2)}</span>`;
-
-      html += malUrl ? `</button>` : `</div>`;
-    }
-
-    html += "</div>";
-    return hasRatings ? html : "";
-  },
-
-  /**
-   * Helper to generate the Scrollable Tags Row (Structure matches Hover Popup)
-   * Wrapper > Track approach for correct masking and scrolling
-   */
-  /**
-   * Helper to generate the Scrollable Tags Row (Structure matches Hover Popup)
-   * Wrapper > Track approach for correct masking and scrolling
-   */
-  createTagsHTML(title) {
-    if (
-      (!title.genres || title.genres.length === 0) &&
-      !title.demographics &&
-      !title.interests
-    )
-      return "";
-
-    // Highlights List (Same as Hover Popup)
-    const ANIME_SUBGENRES = new Set([
-      "ecchi",
-      "mecha",
-      "harem",
-      "slice of life",
-      "isekai",
-      "iyashikei",
-      "sports",
-    ]);
-
-    const allTags = [];
-    const seenTags = new Set();
-
-    // 1. Demographics
-    if (title.demographics) {
-      const demos = Array.isArray(title.demographics)
-        ? title.demographics
-        : [title.demographics];
-      demos.forEach((demo) => {
-        if (demo) {
-          allTags.push({ type: "hero-badge-demo", value: demo });
-          seenTags.add(demo.toLowerCase());
+    updateResumeRail() {
+      const board = this.isBoardPage() && this.findParentElement();
+      if (board !== this.resumeBoard) {
+        this.resumeObserver?.disconnect();
+        this.resumeBoard = board;
+        if (board) {
+          this.resumeObserver = new MutationObserver(() => this.updateResumeRail());
+          this.resumeObserver.observe(board, { childList: true });
         }
-      });
-    }
-
-    const animeHighlights = [];
-    const standardGenres = [];
-
-    const processList = (list) => {
-      if (!list) return;
-      const arr = Array.isArray(list) ? list : [list];
-      arr.forEach((tag) => {
-        if (!tag) return;
-        const lower = tag.toLowerCase();
-        if (seenTags.has(lower)) return;
-        seenTags.add(lower);
-
-        const isHighlight = ANIME_SUBGENRES.has(lower);
-        const tagObj = {
-          type: isHighlight ? "hero-badge-highlight" : "hero-badge-genre",
-          value: tag,
-        };
-
-        if (isHighlight) animeHighlights.push(tagObj);
-        else standardGenres.push(tagObj);
-      });
-    };
-
-    processList(title.genres);
-    processList(title.interests);
-
-    // Merge Order: Demos -> Highlights -> Standard
-    allTags.push(...animeHighlights);
-    allTags.push(...standardGenres);
-
-    // Get content type for routing (default to 'movie' if not specified)
-    const contentType = title.type || "movie";
-
-    // Certification badge HTML (first in tags row)
-    const certificationDef =
-      window.MetadataModules?.ratingsUtils?.getContentRatingDefinition(
-        title.contentRating,
+      }
+      const track = board && board.querySelector(
+        ".continue-watching-row-ZiNSa .meta-items-container-qcuUA",
       );
-    const certificationBadge = title.contentRating
-      ? `<span class="hero-certification" title="${certificationDef || ""}">${
-          title.contentRating
-        }</span>`
-      : "";
-
-    return `
-            <div class="hero-tags-container">
-                <div class="hero-tags-track">
-                    ${certificationBadge}${allTags
-                      .map((tag) => {
-                        // Class naming to match HeroBanner.css but using styles from hover-popup
-                        let className = "hero-badge";
-                        if (tag.type === "hero-badge-demo")
-                          className += " hero-badge-demo";
-                        else if (tag.type === "hero-badge-highlight")
-                          className += " hero-badge-highlight";
-
-                        // Use data attributes for click handler with type for proper routing
-                        return `<span class="${className}" data-genre="${tag.value}" data-type="${contentType}">${tag.value}</span>`;
-                      })
-                      .join("")}
-                </div>
-            </div>`;
-  },
-
-  /**
-   * Helper for "X Seasons • Y Episodes • Z Runtime" (Hover Popup Logic)
-   */
-  getMetaLineItems(title) {
-    // 1. Year Status
-    const yearStatus =
-      title.year && String(title.year).length < 6 && title.status === "Ongoing"
-        ? `${title.year}${title.status}`
-        : title.year
-          ? String(title.year)
-          : title.releaseInfo || "";
-
-    let lengthInfo = "";
-
-    // Check if it's a movie or series
-    const isMovie = title.type === "movie";
-
-    if (isMovie) {
-      // Movies: Show "Movie" + Runtime
-      lengthInfo = "Movie";
-      if (title.duration || title.runtime) {
-        lengthInfo += ` • ${title.duration || title.runtime}`;
-      }
-    } else if (title.seasons && title.seasons > 0) {
-      // Series: Show Seasons + Episodes + Runtime
-      lengthInfo += `${title.seasons} Season${title.seasons > 1 ? "s" : ""}`;
-      if (title.episodes && title.episodes > 0) {
-        lengthInfo += ` • ${title.episodes} Episode${
-          title.episodes > 1 ? "s" : ""
-        }`;
-      }
-      if (title.duration || title.runtime) {
-        lengthInfo += ` • ${title.duration || title.runtime}`;
-      }
-    } else if (title.duration || title.runtime) {
-      // Fallback: Just show runtime if no seasons info
-      lengthInfo = title.duration || title.runtime;
-    }
-
-    const items = [];
-    if (yearStatus) items.push(yearStatus);
-    if (lengthInfo) items.push(lengthInfo);
-
-    // Network/Studio logic
-    let badgeEntity = title.network;
-
-    // Prioritize Studio for Anime
-    if (title.isAnime && title.studio) {
-      badgeEntity = title.studio;
-    }
-
-    if (badgeEntity && badgeEntity.name) {
-      items.push(badgeEntity.name);
-    }
-
-    return items.join(" • ");
-  },
-
-  /**
-   * Generates the HTML string.
-   */
-  createHeroHTML(title) {
-    const HeroState = window.HeroPlugin.State;
-
-    // Ratings on its own row (uses metadata-popup-rating prefix for shared CSS)
-    const ratingsHTML = this.createRatingsHTML(title);
-
-    // Metadata text row (year, runtime, etc.)
-    // Metadata text row (year, runtime, etc.)
-    const metaText = this.getMetaLineItems(title);
-
-    // Updated: Network is now part of metaText joined by dots, clean and simple.
-    const metaRow = `
-            <div class="hero-meta-row" id="heroMetaRow">
-                <span class="hero-meta-text">${metaText}</span>
-            </div>
-        `;
-
-    const tagsHTML = this.createTagsHTML(title);
-
-    return `
-            <div class="hero-container">
-                <img src="${
-                  title.background
-                }" alt="Hero Background" class="hero-image" id="heroImage">
-                
-                <div class="hero-overlay">
-                    <!-- 1. Logo Container (Fixed Size) -->
-                    <div class="hero-logo-container">
-                        ${
-                          title.logo
-                            ? `<img src="${
-                                title.logo
-                              }" alt="Title Logo" class="hero-overlay-image" id="heroLogo" title="${
-                                title.originalTitle || ""
-                              }">`
-                            : `<h1 class="hero-title-text" id="heroLogo" title="${
-                                title.originalTitle || ""
-                              }">${
-                                title.extractedTitle || title.title || ""
-                              }</h1>`
-                        }
-                    </div>
-                    
-                    <!-- 1.5. Tagline (if available) -->
-                    ${
-                      title.tagline
-                        ? `<p class="hero-tagline" id="heroTagline">${title.tagline}</p>`
-                        : ""
-                    }
-                    
-                    <!-- 2. Ratings Row (own row, between tagline and metadata) -->
-                    ${ratingsHTML}
-                    
-                    <!-- 3. Metadata Row (year, runtime, etc.) -->
-                    ${metaRow}
-                    
-                    <!-- 4. Tags (Scrollable Track) -->
-                    ${tagsHTML}
-                    
-                    <!-- 4. Description (Fixed Size, Scrollable, Bottom Padding) -->
-                    <div class="hero-description-container">
-                        <p class="hero-overlay-description" id="heroDescription">${
-                          title.plot
-                        }</p>
-                    </div>
-                    
-                    <!-- 5. Actions -->
-                   <div class="hero-overlay-actions">
-                        <button class="hero-overlay-button-watch hero-overlay-button-watch" onclick="event.stopPropagation(); playTitle('${
-                          title.type
-                        }', '${title.imdb}')">
-                            <span class="play-icon">▶</span>
-                            Watch Now
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Controls -->
-                <div class="hero-controls">
-                    <button class="hero-control-btn" onclick="previousTitle()">⟨</button>
-                    <button class="hero-control-btn" onclick="nextTitle()">⟩</button>
-                </div>
-                <div class="hero-indicators">
-                    ${HeroState.heroTitles
-                      .map(
-                        (_, index) =>
-                          `<div class="hero-indicator ${
-                            index === HeroState.currentIndex ? "active" : ""
-                          }" 
-                              onclick="goToTitle(${index})" data-index="${index}"></div>`,
-                      )
-                      .join("")}
-                </div>
-            </div>
-        `;
-  },
-
-  updateHeroContent(title, animate = true) {
-    const HeroState = window.HeroPlugin.State;
-
-    // Refresh Cache if empty (first run or re-creation)
-    if (!this.elements.image) {
-      this.elements = {
-        image: document.getElementById("heroImage"),
-        logo: document.getElementById("heroLogo"),
-        description: document.getElementById("heroDescription"),
-        metaRow: document.getElementById("heroMetaRow"),
-        watchButton: document.querySelector(".hero-overlay-button-watch"),
-        tags: document.querySelector(".hero-tags-container"),
-      };
-    }
-
-    const el = this.elements;
-    if (!el.image) return;
-
-    // --- Generate New Content (Separate ratings and meta) ---
-    const metaText = this.getMetaLineItems(title);
-    const ratingsHTML = this.createRatingsHTML(title);
-
-    // Network is now integrated into metaText string
-    const metaRowHTML = `<span class="hero-meta-text">${metaText}</span>`;
-
-    const tagsHTML = this.createTagsHTML(title);
-
-    // --- Update Logic ---
-    const updateContent = () => {
-      el.image.src = title.background;
-
-      // Check if we need to swap element type (IMG <-> H1)
-      const needsImage = !!title.logo;
-      const currentIsImage = el.logo.tagName === "IMG";
-
-      if (needsImage !== currentIsImage) {
-        const newLogo = document.createElement(needsImage ? "img" : "h1");
-        newLogo.id = "heroLogo";
-        if (needsImage) {
-          newLogo.className = "hero-overlay-image";
-          newLogo.alt = "Title Logo";
-        } else {
-          newLogo.className = "hero-title-text";
-        }
-
-        el.logo.replaceWith(newLogo);
-        el.logo = newLogo; // Update local ref
-        this.elements.logo = newLogo; // Update global cache
-      }
-
-      if (needsImage) {
-        el.logo.src = title.logo;
-        el.logo.title = decodeHTML(title.extractedTitle || title.title || "");
-
-        // Safety Fallback: If image fails to load (despite validation), revert to text title
-        el.logo.onerror = () => {
-          console.warn(
-            "[Hero Plugin] Logo failed to load, falling back to text title:",
-            title.title,
-          );
-          const newTitle = document.createElement("h1");
-          newTitle.id = "heroLogo";
-          newTitle.className = "hero-title-text";
-          newTitle.textContent = decodeHTML(title.extractedTitle || title.title || "");
-
-          if (el.logo && el.logo.parentNode) {
-            el.logo.replaceWith(newTitle);
-            el.logo = newTitle; // Update local ref
-            this.elements.logo = newTitle; // Update global cache
-          }
-        };
-      } else {
-        el.logo.textContent = decodeHTML(title.extractedTitle || title.title || "");
-      }
-
-      el.description.textContent = decodeHTML(title.plot);
-      el.description.scrollTop = 0;
-
-      // Update Tagline (dynamic add/remove)
-      let taglineEl = document.getElementById("heroTagline");
-      if (title.tagline) {
-        if (!taglineEl) {
-          taglineEl = document.createElement("p");
-          taglineEl.id = "heroTagline";
-          taglineEl.className = "hero-tagline";
-          // Insert after logo container
-          const logoContainer = document.querySelector(".hero-logo-container");
-          if (logoContainer) {
-            logoContainer.insertAdjacentElement("afterend", taglineEl);
-          }
-        }
-        taglineEl.textContent = decodeHTML(title.tagline);
-      } else if (taglineEl) {
-        taglineEl.remove();
-      }
-
-      // Update ratings row (own row, inserted before meta row)
-      let ratingsRow = document.querySelector(".hero-ratings-row");
-      if (ratingsHTML) {
-        if (!ratingsRow) {
-          // Create container and insert before meta row
-          const tempDiv = document.createElement("div");
-          tempDiv.innerHTML = ratingsHTML;
-          ratingsRow = tempDiv.firstElementChild;
-          if (el.metaRow) {
-            el.metaRow.insertAdjacentElement("beforebegin", ratingsRow);
-          }
-        } else {
-          ratingsRow.outerHTML = ratingsHTML;
-        }
-      } else if (ratingsRow) {
-        ratingsRow.remove();
-      }
-
-      // Update meta row (text only, no ratings)
-      if (el.metaRow) el.metaRow.innerHTML = metaRowHTML;
-
-      // Update Tags
-      const descContainer = el.description.closest(
-        ".hero-description-container",
-      );
-
-      let currentTags = document.querySelector(".hero-tags-container");
-      if (currentTags) currentTags.remove();
-      if (tagsHTML && descContainer) {
-        descContainer.insertAdjacentHTML("beforebegin", tagsHTML);
-        // Re-attach Momentum Scroll to new Tags
-        const newTagsTrack = document.querySelector(".hero-tags-track");
-        if (newTagsTrack && window.MetadataModules?.scrollUtils?.ScrollUtils) {
-          window.MetadataModules.scrollUtils.ScrollUtils.attachMomentumScroll(
-            newTagsTrack,
-          );
-        }
-      }
-
-      if (el.watchButton) {
-        el.watchButton.setAttribute(
-          "onclick",
-          `event.stopPropagation(); playTitle('${title.type}', '${title.imdb}')`,
-        );
-      }
-
-      this.updateIndicators();
-    };
-
-    if (animate) {
-      const getDynamics = () => [
-        el.image,
-        el.logo,
-        el.description,
-        el.metaRow,
-        el.watchButton,
-        document.querySelector(".hero-tags-container"),
-        document.getElementById("heroTagline"),
-        document.querySelector(".hero-ratings-row"),
-      ];
-
-      getDynamics().forEach((e) => {
-        if (e) e.style.opacity = "0";
-      });
-
-      setTimeout(() => {
-        updateContent();
-        setTimeout(() => {
-          getDynamics().forEach((e) => {
-            if (e) e.style.opacity = "1";
-          });
-        }, 50);
-      }, 300);
-    } else {
-      updateContent();
-    }
-  },
-
-  _createElementFromHTML(htmlString) {
-    const div = document.createElement("div");
-    div.innerHTML = htmlString.trim();
-    return div.firstChild;
-  },
-
-  updateIndicators() {
-    const HeroState = window.HeroPlugin.State;
-    const indicatorsContainer = document.querySelector(".hero-indicators");
-    if (!indicatorsContainer) return;
-
-    const currentIndicatorsCount = indicatorsContainer.children.length;
-    if (currentIndicatorsCount !== HeroState.heroTitles.length) {
-      const newIndicatorsHTML = HeroState.heroTitles
-        .map(
-          (_, index) =>
-            `<div class="hero-indicator ${
-              index === HeroState.currentIndex ? "active" : ""
-            }"
-                      onclick="goToTitle(${index})" data-index="${index}"></div>`,
-        )
-        .join("");
-      indicatorsContainer.innerHTML = newIndicatorsHTML;
-    } else {
-      const indicators = document.querySelectorAll(".hero-indicator");
-      indicators.forEach((indicator, index) => {
-        indicator.classList.toggle("active", index === HeroState.currentIndex);
-      });
-    }
-  },
-
-  // ==========================================
-  // IN-BANNER LOADING (Replaces fullscreen loader)
-  // ==========================================
-
-  /**
-   * Show in-banner loading state with detailed progress
-   * @param {Object} options - Loading options
-   * @param {string} options.catalog - 'movies' or 'anime'
-   * @param {string} options.currentTitle - Currently processing title name
-   * @param {number} options.current - Current index (0-based)
-   * @param {number} options.total - Total count
-   */
-  showBannerLoading(options = {}) {
-    const {
-      catalog = "movies",
-      currentTitle = null,
-      current = 0,
-      total = 0,
-    } = options;
-
-    const heroContainer = document.querySelector(".hero-container");
-    if (!heroContainer) return;
-
-    let bannerLoader = heroContainer.querySelector(".hero-banner-loader");
-    if (!bannerLoader) {
-      const catalogLabel =
-        catalog === "anime" ? "Anime Catalog" : "Movie Catalog";
-      const titleText = currentTitle
-        ? `Processing: ${currentTitle}`
-        : "Initializing...";
-      const progressText = total > 0 ? `${current} / ${total} titles` : "";
-      const progressPercent = total > 0 ? (current / total) * 100 : 0;
-
-      bannerLoader = document.createElement("div");
-      bannerLoader.className = "hero-banner-loader";
-      bannerLoader.innerHTML = `
-                <div class="loading-spinner"></div>
-                <div class="banner-loading-catalog">${catalogLabel}</div>
-                <div class="banner-loading-text">${titleText}</div>
-                <div class="banner-loading-progress">${progressText}</div>
-                <div class="banner-loading-bar">
-                    <div class="banner-loading-bar-fill" style="width: ${progressPercent}%"></div>
-                </div>
-            `;
-      heroContainer.appendChild(bannerLoader);
-
-      requestAnimationFrame(() => {
-        bannerLoader.classList.add("visible");
-      });
-    }
-  },
-
-  /**
-   * Update the banner loading progress
-   * @param {Object} options - Update options
-   * @param {string} options.currentTitle - Currently processing title
-   * @param {number} options.current - Current index
-   * @param {number} options.total - Total count
-   */
-  updateBannerLoading(options = {}) {
-    const { currentTitle = null, current = 0, total = 0 } = options;
-
-    const bannerLoader = document.querySelector(".hero-banner-loader");
-    if (!bannerLoader) return;
-
-    const titleText = currentTitle
-      ? `Processing: ${currentTitle}`
-      : "Processing...";
-    const progressText = total > 0 ? `${current} / ${total} titles` : "";
-    const progressPercent = total > 0 ? (current / total) * 100 : 0;
-
-    const textEl = bannerLoader.querySelector(".banner-loading-text");
-    const progressEl = bannerLoader.querySelector(".banner-loading-progress");
-    const barFillEl = bannerLoader.querySelector(".banner-loading-bar-fill");
-
-    if (textEl) textEl.textContent = titleText;
-    if (progressEl) progressEl.textContent = progressText;
-    if (barFillEl) barFillEl.style.width = `${progressPercent}%`;
-  },
-
-  hideBannerLoading() {
-    const heroContainer = document.querySelector(".hero-container");
-    if (!heroContainer) return;
-
-    const bannerLoader = heroContainer.querySelector(".hero-banner-loader");
-    if (bannerLoader) {
-      bannerLoader.classList.remove("visible");
-      setTimeout(() => {
-        bannerLoader.remove();
-      }, 300);
-    }
-  },
-
-  // ==========================================
-  // DOM UTILS
-  // ==========================================
-
-  isBoardTabSelected() {
-    const boardTab = document.querySelector(
-      'a[title="Board"].selected, a[href="#/"].selected, .nav-tab-button-container-dYhs0.selected[href="#/"]',
-    );
-    return boardTab !== null;
-  },
-
-  isBoardPage() {
-    const currentHash = window.location.hash;
-    return currentHash === "#/" || currentHash === "" || currentHash === "#";
-  },
-
-  shouldShowHero() {
-    // Simple heuristic: Are we on the Board tab/page?
-    return this.isBoardTabSelected() && this.isBoardPage();
-  },
-
-  /**
-   * Finds the specific container for banner injection.
-   * Target: .nav-content-container-zl9hQ
-   */
-  findParentElement() {
-    return document.querySelector(".nav-content-container-zl9hQ");
-  },
-
-  /**
-   * Waits for the Board UI elements to be present in the DOM.
-   * @param {number} timeout - Max wait time
-   */
-  waitForBoardElements(timeout = 5000) {
-    return new Promise((resolve) => {
-      const startTime = Date.now();
-
-      const checkForElements = () => {
-        if (!this.shouldShowHero()) {
-          resolve(false);
-          return;
-        }
-
-        const parent = this.findParentElement();
-        // Simple presence check of the parent itself is enough now
-        const hasRequiredElements = parent !== null;
-
-        if (hasRequiredElements || Date.now() - startTime > timeout) {
-          resolve(hasRequiredElements);
-        } else {
-          setTimeout(checkForElements, 100);
-        }
-      };
-
-      checkForElements();
-    });
-  },
-
-  /**
-   * Main Render Function.
-   * Creates and injects the Hero Banner into the DOM.
-   */
-  createHeroDirect() {
-    const HeroState = window.HeroPlugin.State;
-
-    if (!this.shouldShowHero()) return;
-    if (HeroState.isHeroDisabled) return; // Explicitly disabled via Settings (None/None)
-
-    const parent = this.findParentElement();
-    if (!parent) return;
-
-    // Clean up existing
-    const existingHero = parent.querySelector(".hero-container");
-    if (existingHero) existingHero.remove();
-    this.resetElementCache(); // Reset cache on re-creation!
-
-    // Prepare Data
-    if (HeroState.heroTitles.length === 0) {
-      HeroState.heroTitles = [...HeroState.fallbackTitles];
-    }
-    HeroState.currentIndex = 0;
-
-    // Generate HTML
-    const heroHTML = this.createHeroHTML(HeroState.heroTitles[0]);
-
-    // Convert HTML String to Element for appendChild
-    const tempDiv = document.createElement("div");
-    tempDiv.innerHTML = heroHTML.trim();
-    const insertedHeroElement = tempDiv.firstElementChild;
-
-    // Injection Strategy: Append to target container
-    parent.prepend(insertedHeroElement);
-
-    // Inject Catalog Toggle independently
-    this.injectCatalogToggle();
-
-    // Post-Injection Setup
-    const insertedHero = parent.querySelector(".hero-container");
-    if (insertedHero) {
-      window.dispatchEvent(new CustomEvent("hero-banner-created"));
-      // Apply Layout Fixes
-      document.body.classList.add("hero-active");
-
-      this._attachHoverListeners(insertedHero);
-      this._attachGenreClickListeners(insertedHero);
-
-      // Attach Momentum Scroll
-      if (window.MetadataModules?.scrollUtils?.ScrollUtils) {
-        const ScrollUtils = window.MetadataModules.scrollUtils.ScrollUtils;
-
-        // 1. Genres (Horizontal)
-        const genreTrack = insertedHero.querySelector(".hero-tags-track");
-        if (genreTrack) {
-          ScrollUtils.attachMomentumScroll(genreTrack);
-        }
-      }
-    }
-  },
-
-  _attachHoverListeners(element) {
-    const HeroState = window.HeroPlugin.State;
-    let hoverTimeout = null;
-    let isHovered = false;
-
-    const onEnter = () => {
-      if (hoverTimeout) clearTimeout(hoverTimeout);
-      isHovered = true;
-      if (HeroState.isAutoRotating) {
-        window.dispatchEvent(new CustomEvent("hero-stop-rotation"));
-      }
-    };
-
-    const onLeave = () => {
-      hoverTimeout = setTimeout(() => {
-        isHovered = false;
-        if (HeroState.isAutoRotating) {
-          window.dispatchEvent(new CustomEvent("hero-start-rotation"));
-        }
-      }, 100);
-    };
-
-    element.addEventListener("mouseenter", onEnter);
-    element.addEventListener("mouseleave", onLeave);
-
-    // Overlay specific listeners (legacy support, might be redundant if overlay is child)
-    const overlay = element.querySelector(".hero-overlay");
-    if (overlay) {
-      overlay.addEventListener("mouseenter", onEnter);
-      overlay.addEventListener("mouseleave", onLeave);
-    }
-  },
-
-  /**
-   * Attach click handlers for genre/tag badges (copied from hover-popup.js)
-   */
-  _attachGenreClickListeners(element) {
-    element.addEventListener("click", (event) => {
-      const genreBadge = event.target.closest(".hero-badge");
-      if (!genreBadge) return;
-
-      const genre = genreBadge.dataset.genre;
-      const type = genreBadge.dataset.type || "movie";
-      if (!genre) return;
-
-      // Add visual feedback
-      genreBadge.classList.add("clicked");
-      setTimeout(() => {
-        genreBadge.classList.remove("clicked");
-      }, 200);
-
-      // Standard Cinemeta Genres (Safe for Discover)
-      const STANDARD_GENRES = new Set([
-        "action",
-        "adventure",
-        "animation",
-        "biography",
-        "comedy",
-        "crime",
-        "documentary",
-        "drama",
-        "family",
-        "fantasy",
-        "history",
-        "horror",
-        "mystery",
-        "romance",
-        "sci-fi",
-        "sport",
-        "thriller",
-        "war",
-        "western",
-        "reality-tv",
-        "talk-show",
-        "game-show",
-      ]);
-
-      const lowerGenre = genre.toLowerCase();
-
-      if (STANDARD_GENRES.has(lowerGenre)) {
-        // Safe to use Discover page - use proper URL format matching hover-popup
-        const discoverUrl = `#/discover/https%3A%2F%2Fv3-cinemeta.strem.io%2Fmanifest.json/${type}/top?genre=${encodeURIComponent(
-          genre,
-        )}`;
-        window.location.href = discoverUrl;
-      } else {
-        // Unsafe/Custom Tag (Interests, Niche Genres) -> Fallback to Search
-        const searchUrl = `#/search?search=${encodeURIComponent(genre)}`;
-        window.location.href = searchUrl;
-      }
-    });
-  },
-
-  injectCatalogToggle() {
-    const HeroState = window.HeroPlugin.State;
-
-    // Append to the native nav buttons container so proximity hover is handled naturally
-    const buttonsContainer = document.querySelector(".buttons-container-Oc5z1");
-    if (!buttonsContainer) return;
-
-    let toggleBtn = document.getElementById("heroCatalogToggle");
-
-    if (!toggleBtn) {
-      // Clone exact native button structure:
-      // <div tabindex="-1" class="button-container-xT9_L button-container-zVLH6">
-      //   <svg class="icon-T8MU6" ...>
-      toggleBtn = document.createElement("div");
-      toggleBtn.id = "heroCatalogToggle";
-      toggleBtn.className =
-        "button-container-xT9_L button-container-zVLH6 hero-catalog-btn";
-      toggleBtn.setAttribute("tabindex", "-1");
-      toggleBtn.innerHTML = `<svg class="icon-T8MU6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>`;
-      toggleBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (typeof toggleCatalog === "function") toggleCatalog();
-      });
-      toggleBtn.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.stopPropagation();
-          e.preventDefault();
-          if (typeof toggleCatalog === "function") toggleCatalog();
-        }
-      });
-      // Prepend so order is: Catalog | Fullscreen | Menu
-      buttonsContainer.prepend(toggleBtn);
-      // Cache reference
-      this.elements.catalogToggle = toggleBtn;
-    }
-
-    // Update tooltip to reflect what the button will switch TO
-    toggleBtn.title =
-      HeroState.currentCatalog === "movies"
-        ? "Switch to Anime"
-        : "Switch to Movies";
-  },
-
-  async addHeroDiv() {
-    const HeroState = window.HeroPlugin.State;
-
-    if (!this.shouldShowHero()) return;
-    if (document.querySelector(".hero-container")) return;
-    if (HeroState.isInitializing) return;
-
-    const ready = await this.waitForBoardElements(3000);
-    if (!ready) return;
-
-    if (HeroState.heroTitles.length > 0) {
-      this.createHeroDirect();
-    } else {
-      // Request Data
-      window.dispatchEvent(new CustomEvent("hero-request-init"));
-    }
-  },
-
-  _formatYearWithStatus(year, status, fallbackReleaseInfo) {
-    if (
-      year &&
-      typeof year === "string" &&
-      year.length < 6 &&
-      status === "Ongoing"
-    ) {
-      return `${year}${status}`;
-    }
-    return year ? String(year) : fallbackReleaseInfo || "";
-  },
-
-  setupHeroObserver(callback) {
-    try {
-      if (!document.body || document.body.nodeType !== Node.ELEMENT_NODE) {
-        setTimeout(() => this.setupHeroObserver(callback), 100);
+      if (track === this.resumeTrack) return;
+      this.releaseRail?.();
+      this.resumeTrack = track;
+      this.releaseRail = track ? bindResumeRail(track) : null;
+    },
+
+    addHeroDiv() {
+      const state = plugin.State;
+      if (!this.shouldShowHero() || this.root?.isConnected || state.isInitializing) return;
+      if (state.heroTitles.length) this.createHeroDirect();
+      else window.dispatchEvent(new CustomEvent("hero-request-init"));
+    },
+
+    createHeroDirect() {
+      if (!this.shouldShowHero()) return;
+      const state = plugin.State;
+      if (!state.heroTitles.length) state.heroTitles = [...state.fallbackTitles];
+      if (state.currentIndex >= state.heroTitles.length) state.currentIndex = 0;
+      const parent = this.findParentElement();
+      this.updateResumeRail();
+      if (this.root?.isConnected && this.root.parentNode === parent) {
+        this.updateHeroContent(state.heroTitles[state.currentIndex], false);
+        this.hideBannerLoading();
+        window.dispatchEvent(new Event("hero-start-rotation"));
         return;
       }
 
+      this.removeHero();
+      // Live inside the board scroller. Catalogs can fill the window after the hero
+      // scrolls out, and the native ordering of Continue Watching stays intact.
+      parent.insertAdjacentHTML("afterbegin", markup);
+      const root = this.root = parent.firstElementChild;
+      document.body.classList.add("hero-active");
+
+      const [prev, next] = root.querySelectorAll(".hero-control-btn");
+      prev.addEventListener("click", () => window.previousTitle());
+      next.addEventListener("click", () => window.nextTitle());
+      root.querySelector(".hero-overlay-button-watch").addEventListener("click", () => {
+        const info = details(state.heroTitles[state.currentIndex]);
+        if (info.id) window.playTitle(info.type, info.id);
+        else location.hash = "#/search?search=" + encodeURIComponent(info.name);
+      });
+      root.querySelector("#heroCatalogToggle").addEventListener("click", () => window.toggleCatalog());
+      root.querySelector(".hero-indicators").addEventListener("click", (event) => {
+        const button = event.target.closest(".hero-indicator");
+        if (button) window.goToTitle(Number(button.dataset.index));
+      });
+      root.querySelector(".hero-rotation-toggle").addEventListener("click", () => {
+        state.isAutoRotating = !state.isAutoRotating;
+        this.updateRotationButton();
+        window.dispatchEvent(new Event("hero-start-rotation"));
+      });
+      root.querySelector(".hero-image").addEventListener("error", (event) => {
+        event.target.hidden = true;
+      });
+      const scroll = window.MetadataModules?.scrollUtils?.ScrollUtils;
+      scroll?.attachMomentumScroll(root.querySelector(".hero-tags-track"));
+
+      this.observeRotation();
+      this.updateHeroContent(state.heroTitles[state.currentIndex], false);
+      window.dispatchEvent(new CustomEvent("hero-banner-created"));
+    },
+
+    removeHero() {
+      clearTimeout(this.noticeTimer);
+      this.visibilityObserver?.disconnect();
+      this.root?.remove();
+      this.root = null;
+      this.inView = false;
+      document.body?.classList.remove("hero-active");
+      window.dispatchEvent(new Event("hero-stop-rotation"));
+    },
+
+    observeRotation() {
+      const root = this.root;
+      const schedule = () => window.dispatchEvent(new Event("hero-start-rotation"));
+      root.addEventListener("mouseenter", schedule);
+      root.addEventListener("mouseleave", schedule);
+      root.addEventListener("focusin", schedule);
+      root.addEventListener("focusout", () => queueMicrotask(schedule));
+      this.visibilityObserver = new IntersectionObserver(([entry]) => {
+        if (entry.target !== this.root) return;
+        this.inView = entry.isIntersecting;
+        schedule();
+      });
+      this.visibilityObserver.observe(root);
+    },
+
+    canRotate() {
+      return this.root?.isConnected && this.inView && !document.hidden &&
+        !this.root.matches(":hover") && !this.root.querySelector(":focus-visible") &&
+        !plugin.State.isSwitching &&
+        plugin.State.isAutoRotating && plugin.State.heroTitles.length > 1;
+    },
+
+    updateRotationButton() {
+      if (!this.root) return;
+      const playing = plugin.State.isAutoRotating;
+      const button = this.root.querySelector(".hero-rotation-toggle");
+      button.title = playing ? "Pausar destaques" : "Iniciar destaques";
+      button.setAttribute("aria-label", button.title);
+      button.querySelector("path").setAttribute("d", playing
+        ? "M8 5v14m8-14v14" : "M6 4v16l13-8Z");
+    },
+
+    injectCatalogToggle() {
+      const button = this.root?.querySelector("#heroCatalogToggle");
+      if (!button) return;
+      const movies = plugin.State.currentCatalog === "movies";
+      button.title = movies ? "Mostrar destaques de animes" : "Mostrar destaques de filmes e séries";
+      button.querySelector("span").textContent = movies ? "Ver animes" : "Filmes e séries";
+    },
+
+    updateHeroContent(title, animate = true) {
+      const root = this.root;
+      if (!root?.isConnected || !title) return;
+      const info = details(title);
+      const image = root.querySelector("#heroImage");
+      image.hidden = !title.background;
+      if (title.background) image.src = title.background;
+      const heading = root.querySelector("#heroLogo");
+      heading.pendingLogo = null;
+      renderLogo(heading, title, info.name);
+      renderMetadata(root.querySelector("#heroMetaRow"), title, info);
+      renderGenres(root.querySelector(".hero-tags-track"), title, info.type);
+      root.querySelector("#heroDescription").textContent = info.synopsis;
+      const action = root.querySelector(".hero-overlay-button-watch");
+      const label = !info.id ? "Buscar título" : info.type === "series" ? "Ver episódios" : "Ver filme";
+      action.querySelector("span").textContent = label;
+      action.setAttribute("aria-label", label + " • " + info.name);
+
+      this.updateIndicators();
+      this.injectCatalogToggle();
+      this.updateRotationButton();
+      // State changes immediately, including when a remote sends several keypresses.
+      // No animation timeout can bring back a superseded title.
+      if (animate && !reducedMotion.matches) {
+        image.animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 260, easing: "ease-out" });
+      }
+    },
+
+    updateIndicators() {
+      if (!this.root) return;
+      const { currentIndex, heroTitles } = plugin.State;
+      const track = this.root.querySelector(".hero-indicators");
+      track.parentElement.hidden = heroTitles.length < 2;
+      // A sliding set of five targets keeps 20-title catalogs operable on narrow displays.
+      const count = Math.min(heroTitles.length, 5);
+      const first = Math.max(0, Math.min(currentIndex - 2, heroTitles.length - count));
+      const focused = track.contains(document.activeElement);
+      while (track.childElementCount > count) track.lastElementChild.remove();
+      for (let i = 0; i < count; i++) {
+        const index = first + i;
+        const button = track.children[i] || track.appendChild(document.createElement("button"));
+        button.type = "button";
+        button.className = "hero-indicator";
+        button.dataset.index = index;
+        button.title = titleName(heroTitles[index]);
+        button.setAttribute("aria-label", (index + 1) + " de " + heroTitles.length + " • " + button.title);
+        button.setAttribute("aria-current", String(index === currentIndex));
+        button.tabIndex = index === currentIndex ? 0 : -1;
+      }
+      if (focused) track.children[currentIndex - first]?.focus({ preventScroll: true });
+    },
+
+    showBannerLoading({ catalog, total } = {}) {
+      const loader = this.root?.querySelector(".hero-banner-loader");
+      if (!loader) return;
+      clearTimeout(this.noticeTimer);
+      this.root.querySelector("#heroCatalogToggle").disabled = true;
+      loader.querySelector("progress").hidden = false;
+      loader.hidden = false;
+      loader.querySelector("span").textContent = catalog === "anime"
+        ? "Carregando animes" : "Atualizando destaques";
+      this.updateBannerLoading({ total });
+    },
+
+    showCatalogError(message = "Catálogo indisponível. Tente de novo.") {
+      const loader = this.root?.querySelector(".hero-banner-loader");
+      if (!loader) return;
+      loader.querySelector("span").textContent = message;
+      loader.querySelector("progress").hidden = true;
+      loader.hidden = false;
+      this.noticeTimer = setTimeout(() => this.hideBannerLoading(), 4500);
+    },
+
+    updateBannerLoading({ current = 0, total } = {}) {
+      const progress = this.root?.querySelector(".hero-banner-loader progress");
+      if (!progress) return;
+      if (total && current) {
+        progress.max = total;
+        progress.value = Math.max(progress.value, current);
+      }
+    },
+
+    hideBannerLoading() {
+      if (!this.root) return;
+      const loader = this.root.querySelector(".hero-banner-loader");
+      loader.hidden = true;
+      loader.querySelector("progress").removeAttribute("value");
+      this.root.querySelector("#heroCatalogToggle").disabled = false;
+    },
+
+    setupHeroObserver(callback) {
       this.disconnectHeroObserver();
-
-      window.heroObserver = new MutationObserver((mutations) => {
-        let relevant = false;
-        for (const m of mutations) {
-          if (m.addedNodes.length > 0) {
-            // Fast check for Board containers
-            for (const node of m.addedNodes) {
-              if (
-                node.nodeType === 1 &&
-                (node.className?.includes?.("board") ||
-                  node.querySelector?.('[class*="board"]'))
-              ) {
-                relevant = true;
-                break;
-              }
-            }
-          }
-          if (relevant) break;
-        }
-
-        if (relevant && typeof callback === "function") {
-          callback();
-        }
+      window.heroObserver = new MutationObserver(() => {
+        if (!this.isBoardPage()) return;
+        if (!this.resumeBoard?.isConnected && this.findParentElement()) this.updateResumeRail();
+        if (!plugin.State.isHeroDisabled && !plugin.State.isInitializing && !this.root?.isConnected) callback();
       });
+      window.heroObserver.observe(document.body || document.documentElement, { childList: true, subtree: true });
+    },
 
-      window.heroObserver.observe(document.body, {
-        childList: true,
-        subtree: true,
-      });
-      console.log("[Hero Plugin] Observer Active");
-    } catch (error) {
-      console.warn("[Hero Plugin] Observer setup failed:", error);
-    }
-  },
-
-  disconnectHeroObserver() {
-    if (window.heroObserver) {
-      window.heroObserver.disconnect();
+    disconnectHeroObserver() {
+      window.heroObserver?.disconnect();
       delete window.heroObserver;
-    }
-  },
-};
+    },
+  };
+
+  reducedMotion.addEventListener("change", () => {
+    if (!plugin.State) return;
+    plugin.State.isAutoRotating = !reducedMotion.matches;
+    UI.updateRotationButton();
+    window.dispatchEvent(new Event("hero-start-rotation"));
+  });
+})();

@@ -17,8 +17,6 @@
 
   const CONFIG = {
     FLAG_KEY: "stremio-kai-welcomed",
-    LOGO_URL:
-      "https://github.com/user-attachments/assets/5a43dbc5-8c78-49f9-bced-a428eed1b6f8",
     LOGIN_URL: "#/intro?form=login",
     STORAGE_KEYS: {
       oled: "stremio-oled-theme-enabled",
@@ -60,11 +58,10 @@
       }
 
       // Override content with Donation Card
-      // Override content with Donation Card
       state.dom.overlay.innerHTML = `
             <div class="kai-wizard-card" style="max-width: 500px;">
                 <div class="kai-wizard-header">
-                     <div class="kai-wizard-title" style="margin-top: 1rem;">Like what Kai adds to Stremio?</div>
+                     <div class="kai-wizard-title" id="kz-title" style="margin-top: 1rem;">Like what Kai adds to Stremio?</div>
                 </div>
 
                 <div class="kai-wizard-content" style="min-height: auto; padding-bottom: 0;">
@@ -135,50 +132,62 @@
       const overlay = document.createElement("div");
       overlay.className = "kai-wizard-overlay";
       overlay.id = "kai-wizard-overlay";
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.setAttribute("aria-labelledby", "kz-title");
+      overlay.addEventListener("keydown", (event) => {
+        if (event.key !== "Tab") return;
+        const controls = [...overlay.querySelectorAll("button, input, select, a[href]")]
+          .filter((el) => !el.disabled && el.getClientRects().length && getComputedStyle(el).visibility === "visible");
+        const first = controls[0], last = controls.at(-1);
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      });
 
       overlay.innerHTML = `
                 <div class="kai-wizard-card">
                     <div class="kai-wizard-header">
-                        <img class="kai-wizard-logo" src="${CONFIG.LOGO_URL}">
-                        <div class="kai-wizard-title" id="kz-title">Welcome to Stremio Kai</div>
-                        <div class="kai-wizard-subtitle" id="kz-sub">A refined all-in-one Stremio build for premium viewing.</div>
-                        <div class="kai-wizard-opt-desc" id="kz-desc" style="display: none; margin-top: 0.25rem; font-size: 0.9em; opacity: 0.7; text-align: center;">(Optional)</div>
+                        <span class="kai-wizard-logo" aria-hidden="true" style="display:inline-block;content:var(--kai-mark)"></span>
+                        <div class="kai-wizard-title" id="kz-title" aria-live="polite">Boas-vindas ao Kai</div>
+                        <div class="kai-wizard-subtitle" id="kz-sub">Seu cinema em casa.</div>
+                        <div class="kai-wizard-opt-desc" id="kz-desc" style="display: none; margin-top: 0.25rem; font-size: 0.9em; opacity: 0.7; text-align: center;">(Opcional)</div>
                     </div>
 
                     <div class="kai-wizard-content">
                         <!-- Step 1: Welcome -->
                         <div class="kai-wizard-step active" data-step="0">
-                            <div style="height: 200px; display: flex; flex-direction: column;">
-                                <div style="flex: 1; display: flex; align-items: center; justify-content: center;">
-                                    <p style="font-size: 2.5rem; font-weight: 700; color: var(--kai-wiz-text); margin: 0; text-align: center;">
-                                        Let's get you set up.
-                                    </p>
-                                </div>
-                            </div>
+                            <p style="text-align:center; color:var(--kai-wiz-text); line-height:1.55; max-width:38ch; margin:1.5rem auto">
+                                Comece com os ajustes padrão ou personalize a imagem, o idioma e a reprodução.
+                            </p>
                         </div>
 
                         <!-- Step 2: UI & Theme -->
                         <div class="kai-wizard-step" data-step="1">
                             <div class="kai-wizard-option">
                                 <div class="kai-wizard-opt-info">
-                                    <div class="kai-wizard-opt-title">Auto Fullscreen</div>
-                                    <div class="kai-wizard-opt-desc">Automatically expand on launch for immersion.</div>
+                                    <div class="kai-wizard-opt-title">Tela cheia</div>
+                                    <div class="kai-wizard-opt-desc">Abrir em tela cheia ao iniciar.</div>
                                 </div>
-                                <div class="kai-wizard-toggle" data-key="fullscreen"></div>
+                                <button type="button" role="switch" class="kai-wizard-toggle" data-key="fullscreen"></button>
                             </div>
                             <div class="kai-wizard-option">
                                 <div class="kai-wizard-opt-info">
-                                    <div class="kai-wizard-opt-title">Hero Banner</div>
-                                    <div class="kai-wizard-opt-desc">Immersive featured content on the home screen.</div>
+                                    <div class="kai-wizard-opt-title">Destaques</div>
+                                    <div class="kai-wizard-opt-desc">Mostrar filmes e séries em destaque no início.</div>
                                 </div>
-                                <div class="kai-wizard-toggle" data-key="herobanner"></div>
+                                <button type="button" role="switch" class="kai-wizard-toggle" data-key="herobanner"></button>
                             </div>
                             <div class="kai-wizard-option">
                                 <div class="kai-wizard-opt-info">
-                                    <div class="kai-wizard-opt-title">OLED Theme</div>
-                                    <div class="kai-wizard-opt-desc">Pure black background for OLED displays.</div>
+                                    <div class="kai-wizard-opt-title">Tema OLED</div>
+                                    <div class="kai-wizard-opt-desc">Usar fundo preto em telas OLED.</div>
                                 </div>
-                                <div class="kai-wizard-toggle" data-key="oled"></div>
+                                <button type="button" role="switch" class="kai-wizard-toggle" data-key="oled"></button>
                             </div>                            
                         </div>
 
@@ -186,35 +195,34 @@
                         <div class="kai-wizard-step" data-step="2">
                             <div class="kai-wizard-option">
                                 <div class="kai-wizard-opt-info">
-                                    <div class="kai-wizard-opt-title">Picture Mode</div>
-                                    <div class="kai-wizard-opt-desc">Choose how the image should look on your display.</div>
+                                    <div class="kai-wizard-opt-title">Modo de imagem</div>
+                                    <div class="kai-wizard-opt-desc">Escolha o perfil de cor da imagem.</div>
                                 </div>
                                 <select class="kai-wizard-select" data-key="color">
-                                    <option value="original">Original (Neutral)</option>
-                                    <option value="kai" selected>Kai (Default)</option>
-                                    <option value="vivid">Vivid (High Contrast)</option>
+                                    <option value="original">Original (Neutro)</option>
+                                    <option value="kai" selected>Kai (Padrão)</option>
+                                    <option value="vivid">Vívido (Alto contraste)</option>
                                 </select>
                             </div>
 
                             <div class="kai-wizard-option">
                                 <div class="kai-wizard-opt-info">
-                                    <div class="kai-wizard-opt-title">Use Display Color Profile</div>
-                                    <div class="kai-wizard-opt-desc">Use your display’s color calibration if one is installed.
-                                    Leave this off if you’re unsure.</div>
+                                    <div class="kai-wizard-opt-title">Perfil de cor do monitor</div>
+                                    <div class="kai-wizard-opt-desc">Use a calibração de cores instalada para este monitor.</div>
                                 </div>
-                                <div class="kai-wizard-toggle" data-key="icc"></div>
+                                <button type="button" role="switch" class="kai-wizard-toggle" data-key="icc"></button>
                             </div>
 
                             <div class="kai-wizard-option">
                                 <div class="kai-wizard-opt-info">
                                     <div class="kai-wizard-opt-title">HDR Passthrough</div>
-                                    <div class="kai-wizard-opt-desc">Direct HDR output to avoid SDR conversion and extra tonemapping.</div>
+                                    <div class="kai-wizard-opt-desc">Enviar o sinal HDR diretamente para a tela.</div>
                                 </div>
-                                <div class="kai-wizard-toggle" data-key="hdr"></div>
+                                <button type="button" role="switch" class="kai-wizard-toggle" data-key="hdr"></button>
                             </div>
                             <div class="kai-wizard-note">
                                 <svg viewBox="0 0 24 24" fill="none" style="width: 1.25rem; height: 1.25rem; stroke: currentColor; flex-shrink: 0;"><path d="M12 15H12.01M12 12V9M4.98207 19H19.0179C20.5615 19 21.5233 17.3256 20.7455 15.9923L13.7276 3.96153C12.9558 2.63852 11.0442 2.63852 10.2724 3.96153L3.25452 15.9923C2.47675 17.3256 3.43849 19 4.98207 19Z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                                <span>Enable Passthrough ONLY if your display supports HDR.</span>
+                                <span>Ative apenas se a tela for compatível com HDR.</span>
                             </div>
                         </div>
 
@@ -222,22 +230,22 @@
                         <div class="kai-wizard-step" data-step="3">
                             <div class="kai-wizard-option">
                                 <div class="kai-wizard-opt-info">
-                                    <div class="kai-wizard-opt-title">Anime4K Upscale</div>
-                                    <div class="kai-wizard-opt-desc">Real-time shaders for high-quality upscaling.</div>
+                                    <div class="kai-wizard-opt-title">Ampliação Anime4K</div>
+                                    <div class="kai-wizard-opt-desc">Aprimorar a resolução durante a reprodução.</div>
                                 </div>
                                 <select class="kai-wizard-select" data-key="anime4k">
-                                    <option value="none">Off</option>
-                                    <option value="optimized" selected>Optimized+ (Default)</option>
+                                    <option value="none">Desativado</option>
+                                    <option value="optimized" selected>Optimized+ (Padrão)</option>
                                     <option value="fast">Eye Candy (Fast)</option>
                                     <option value="hq">Eye Candy (HQ)</option>
                                 </select>
                             </div>
                             <div class="kai-wizard-option">
                                 <div class="kai-wizard-opt-info">
-                                    <div class="kai-wizard-opt-title">SVP Motion Interpolation</div>
-                                    <div class="kai-wizard-opt-desc">Fluid playback via frame generation to double the frame rate.</div>
+                                    <div class="kai-wizard-opt-title">Interpolação de quadros</div>
+                                    <div class="kai-wizard-opt-desc">Gerar quadros extras com o SVP para suavizar o movimento.</div>
                                 </div>
-                                <div class="kai-wizard-toggle active" data-key="svp"></div>
+                                <button type="button" role="switch" class="kai-wizard-toggle active" data-key="svp"></button>
                             </div>
                         </div>
 
@@ -246,8 +254,8 @@
                              <!-- Language Selector -->
                              <div class="kai-wizard-option" style="margin-bottom: 2rem;">
                                 <div class="kai-wizard-opt-info">
-                                    <div class="kai-wizard-opt-title">Content Language</div>
-                                    <div class="kai-wizard-opt-desc">Preferred language for metadata and logos.</div>
+                                    <div class="kai-wizard-opt-title">Idioma do catálogo</div>
+                                    <div class="kai-wizard-opt-desc">Idioma das sinopses e dos logotipos.</div>
                                 </div>
                                 <select class="kai-wizard-select" data-key="language" id="kai-language-select">
                                     <!-- Populated by JS -->
@@ -257,28 +265,28 @@
                              <!-- TMDB -->
                              <div class="kai-wizard-input-group">
                                 <div class="kai-wizard-input-label">
-                                    TMDB API Key
+                                    Chave de API do TMDB
                                 </div>
                                 <div class="kai-wizard-input-wrapper">
-                                    <input type="password" class="kai-wizard-input" data-provider="tmdb" placeholder="Enter TMDB Key...">
+                                    <input type="password" class="kai-wizard-input" data-provider="tmdb" placeholder="Chave do TMDB">
                                     <div class="kai-wizard-status"></div>
                                 </div>
                                 <div class="kai-wizard-hint">
-                                    Get your free key at <a href="https://www.themoviedb.org/settings/api" target="_blank">themoviedb.org</a>
+                                    Obtenha sua chave em <a href="https://www.themoviedb.org/settings/api" target="_blank">themoviedb.org</a>
                                 </div>
                              </div>
 
                              <!-- MDBList -->
                              <div class="kai-wizard-input-group">
                                 <div class="kai-wizard-input-label">
-                                    MDBList API Key
+                                    Chave de API do MDBList
                                 </div>
                                 <div class="kai-wizard-input-wrapper">
-                                    <input type="password" class="kai-wizard-input" data-provider="mdblist" placeholder="Enter MDBList Key...">
+                                    <input type="password" class="kai-wizard-input" data-provider="mdblist" placeholder="Chave do MDBList">
                                     <div class="kai-wizard-status"></div>
                                 </div>
                                 <div class="kai-wizard-hint">
-                                    Get your key at <a href="https://mdblist.com/preferences/" target="_blank">mdblist.com</a>
+                                    Obtenha sua chave em <a href="https://mdblist.com/preferences/" target="_blank">mdblist.com</a>
                                 </div>
                              </div>
                         </div>
@@ -286,23 +294,20 @@
                         <!-- Step 6: Finish -->
                         <div class="kai-wizard-step" data-step="5">
                             <div style="text-align: center;">
-                                <div style="font-size: 3rem; margin-bottom: 1.5rem;">✨</div>
-                                <div class="kai-wizard-opt-title" style="font-size: 1.4rem; margin-bottom: 0.5rem;">Setup Complete!</div>
-                                <p style="color: var(--kai-wiz-subtext); margin-bottom: 1.5rem;">Stremio Kai is ready. All settings can be adjusted 
-                                anytime in Settings > General or Advanced.</p>
+                                <p style="color:var(--kai-wiz-subtext); line-height:1.55;">Para ver um filme offline, abra um torrent no player e selecione <strong>Baixar</strong>. Você pode mudar estas preferências em Configurações.</p>
                                 <div style="display: flex; justify-content: center; align-items: center; margin-top: 1rem;">
                                     <a href="#" class="kai-wizard-donation" id="kz-donate" style="margin: 0; display: inline-flex; align-items: center; padding-bottom: 0;">
                                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="kai-wizard-icon kai-wizard-icon-heart" style="width: 18px; height: 18px; margin: 0 6px;">
                                             <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"/>
                                         </svg>
-                                        Support Development
+                                        Apoiar o projeto original
                                     </a>
                                     <span style="margin: 0 0.8rem; color: var(--kai-wiz-subtext); line-height: 1;">•</span>
                                     <a href="https://github.com/allecsc/Stremio-Kai" target="_blank" class="kai-wizard-donation" style="margin: 0; display: inline-flex; align-items: center; padding-bottom: 0;">
                                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="kai-wizard-icon kai-wizard-icon-star" style="width: 18px; height: 18px; margin-right: 6px;">
                                             <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
                                         </svg>
-                                        Star on GitHub
+                                        Projeto original no GitHub
                                     </a>
                                 </div>
                             </div>
@@ -319,8 +324,9 @@
                             <div class="kai-wizard-dot"></div>
                         </div>
                         <div class="kai-wizard-btns">
-                            <button class="kai-wizard-btn kai-wizard-btn-back" id="kz-back" style="visibility: hidden;">Back</button>
-                            <button class="kai-wizard-btn kai-wizard-btn-next" id="kz-next">Get Started</button>
+                            <button class="kai-wizard-btn kai-wizard-btn-back" id="kz-defaults">Usar padrões</button>
+                            <button class="kai-wizard-btn kai-wizard-btn-back" id="kz-back" style="display:none">Voltar</button>
+                            <button class="kai-wizard-btn kai-wizard-btn-next" id="kz-next">Personalizar</button>
                         </div>
                     </div>
                 </div>
@@ -336,9 +342,16 @@
       state.dom.subtitle = overlay.querySelector("#kz-sub");
 
       this.bindEvents();
+      this.updateStep();
     },
 
     bindEvents() {
+      state.dom.overlay.querySelector("#kz-defaults").onclick = () => this.finish();
+      for (const field of state.dom.overlay.querySelectorAll("button[role=switch], select, input")) {
+        const label = field.closest(".kai-wizard-option, .kai-wizard-input-group")
+          ?.querySelector(".kai-wizard-opt-title, .kai-wizard-input-label");
+        if (label) field.setAttribute("aria-label", label.textContent.trim());
+      }
       state.dom.btnNext.onclick = () => this.nextStep();
       state.dom.btnBack.onclick = () => this.prevStep();
 
@@ -363,10 +376,12 @@
             // Enabled if either is not explicitly disabled (0)
             const isEnabled = mIdx !== "0" || sIdx !== "0";
 
-            if (isEnabled) toggle.classList.add("active");
+            toggle.classList.toggle("active", isEnabled);
+            toggle.setAttribute("aria-checked", String(isEnabled));
 
             toggle.onclick = () => {
               const active = toggle.classList.toggle("active");
+              toggle.setAttribute("aria-checked", String(active));
               // Set both to 1 (default) or 0 (disabled)
               const val = active ? "1" : "0";
               localStorage.setItem("hero-movie-source-index", val);
@@ -378,11 +393,14 @@
 
           const storageKey = CONFIG.STORAGE_KEYS[keyName];
 
-          const isEnabled = localStorage.getItem(storageKey) === "true";
-          if (isEnabled) toggle.classList.add("active");
+          const saved = localStorage.getItem(storageKey);
+          const isEnabled = saved === null ? toggle.classList.contains("active") : saved === "true";
+          toggle.classList.toggle("active", isEnabled);
+          toggle.setAttribute("aria-checked", String(isEnabled));
 
           toggle.onclick = () => {
             const active = toggle.classList.toggle("active");
+            toggle.setAttribute("aria-checked", String(active));
             localStorage.setItem(storageKey, active.toString());
             this.notifyStorage(storageKey, active.toString());
           };
@@ -510,7 +528,13 @@
     },
 
     show() {
-      setTimeout(() => state.dom.overlay.classList.add("visible"), 100);
+      state.previousFocus = document.activeElement;
+      const overlay = state.dom.overlay;
+      if (!overlay.isConnected) document.body.appendChild(overlay);
+      requestAnimationFrame(() => {
+        overlay.classList.add("visible");
+        overlay.querySelector("#kz-defaults, #kz-snooze")?.focus();
+      });
     },
 
     hide() {
@@ -527,7 +551,11 @@
       }
 
       localStorage.setItem(CONFIG.FLAG_KEY, "true");
-      setTimeout(() => state.dom.overlay.remove(), 400);
+      const overlay = state.dom.overlay;
+      overlay.inert = true;
+      state.previousFocus?.focus();
+      setTimeout(() => overlay.remove(), 250);
+      state.dom.overlay = null;
     },
 
     updateStep() {
@@ -538,24 +566,28 @@
         d.classList.toggle("active", idx === state.currentStep),
       );
 
-      state.dom.btnBack.style.visibility =
-        state.currentStep === 0 ? "hidden" : "visible";
+      state.dom.btnBack.style.display = state.currentStep === 0 ? "none" : "";
+      state.dom.overlay.querySelector("#kz-defaults").style.display = state.currentStep === 0 ? "" : "none";
+      if (state.dom.overlay.classList.contains("visible")) {
+        const step = state.dom.steps[state.currentStep];
+        (step.querySelector("button, select, input") || state.dom.btnNext).focus();
+      }
 
       if (state.currentStep === 0) {
-        state.dom.title.textContent = "Welcome to Stremio Kai";
+        state.dom.title.textContent = "Boas-vindas ao Kai";
         state.dom.subtitle.textContent =
-          "A refined all-in-one Stremio build for premium viewing.";
-        state.dom.btnNext.textContent = "Get Started";
+          "Seu cinema em casa.";
+        state.dom.btnNext.textContent = "Personalizar";
       } else if (state.currentStep === state.totalSteps - 1) {
-        state.dom.title.textContent = "Ready to Roll";
-        state.dom.subtitle.textContent = "All set for premium viewing.";
-        state.dom.btnNext.textContent = "Login to Stremio";
+        state.dom.title.textContent = "Tudo pronto";
+        state.dom.subtitle.textContent = "Entre na sua conta para acessar a biblioteca.";
+        state.dom.btnNext.textContent = "Entrar no Stremio";
       } else {
         state.dom.title.textContent = this.getStepTitle(state.currentStep);
         state.dom.subtitle.textContent = this.getStepSubtitle(
           state.currentStep,
         );
-        state.dom.btnNext.textContent = "Next";
+        state.dom.btnNext.textContent = "Avançar";
       }
 
       // Optional flag logic
@@ -568,13 +600,13 @@
     getStepTitle(step) {
       switch (step) {
         case 1:
-          return "UI Experience";
+          return "Tela inicial";
         case 2:
-          return "Visual Setup";
+          return "Imagem";
         case 3:
-          return "Anime Enhancements";
+          return "Anime";
         case 4:
-          return "Enhanced Metadata";
+          return "Informações do catálogo";
         default:
           return "Onboarding";
       }
@@ -583,13 +615,13 @@
     getStepSubtitle(step) {
       switch (step) {
         case 1:
-          return "Customize Stremio's appearance and behavior. Perfect for OLED displays and immersive viewing.";
+          return "Escolha como o Kai deve abrir.";
         case 2:
-          return "Unlock the full potential of your display.";
+          return "Ajuste as cores e o HDR para sua tela.";
         case 3:
-          return "Advanced upscaling and motion smoothing for anime content.";
+          return "Escolha como reproduzir animações.";
         case 4:
-          return "Enable private APIs for richer ratings, and more.";
+          return "As chaves são opcionais e habilitam fontes extras de avaliações.";
         default:
           return "The ultimate Stremio experience.";
       }
@@ -600,37 +632,41 @@
         state.currentStep++;
         this.updateStep();
       } else {
-        window.location.hash = CONFIG.LOGIN_URL;
+        this.finish();
+      }
+    },
 
-        // Finalize: Clear Caches and Reload if needed
-        if (state.heroBannerModified || state.cacheClearNeeded) {
-          localStorage.setItem(CONFIG.FLAG_KEY, "true");
+    finish() {
+      window.location.hash = CONFIG.LOGIN_URL;
 
-          // Smart Cache Clearing
-          try {
-            console.log("[Wizard] Clearing caches for fresh start...");
+      // Finalize: Clear Caches and Reload if needed
+      if (state.heroBannerModified || state.cacheClearNeeded) {
+        localStorage.setItem(CONFIG.FLAG_KEY, "true");
 
-            // 1. Clear IndexedDB
-            const dbReq = indexedDB.deleteDatabase("MetadataDB");
-            dbReq.onsuccess = () => console.log("[Wizard] MetadataDB deleted");
-            dbReq.onerror = () =>
-              console.warn("[Wizard] Failed to delete MetadataDB");
+        // Smart Cache Clearing
+        try {
+          console.log("[Wizard] Clearing caches for fresh start...");
 
-            // 2. Clear Hero Banner Cache
-            const keys = [
-              "heroMovieTitlesCache",
-              "heroAnimeTitlesCache",
-              "heroGlobalTimestamp",
-            ];
-            keys.forEach((k) => localStorage.removeItem(k));
-          } catch (e) {
-            console.warn("[Wizard] Cache clear error:", e);
-          }
+          // 1. Clear IndexedDB
+          const dbReq = indexedDB.deleteDatabase("MetadataDB");
+          dbReq.onsuccess = () => console.log("[Wizard] MetadataDB deleted");
+          dbReq.onerror = () =>
+            console.warn("[Wizard] Failed to delete MetadataDB");
 
-          setTimeout(() => location.reload(), 200);
-        } else {
-          this.hide();
+          // 2. Clear Hero Banner Cache
+          const keys = [
+            "heroMovieTitlesCache",
+            "heroAnimeTitlesCache",
+            "heroGlobalTimestamp",
+          ];
+          keys.forEach((k) => localStorage.removeItem(k));
+        } catch (e) {
+          console.warn("[Wizard] Cache clear error:", e);
         }
+
+        setTimeout(() => location.reload(), 200);
+      } else {
+        this.hide();
       }
     },
 
@@ -646,12 +682,6 @@
   window.KaiWelcomeWizard.showDonationPrompt = (cb) =>
     WizardManager.showDonationPrompt(cb);
 
-  // Boot
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => WizardManager.init());
-  } else {
-    WizardManager.init();
-  }
   // Languages Data (Moved to bottom)
   const LANGUAGES_DATA = [
     { code: "en", label: "English" },
@@ -837,4 +867,11 @@
   ];
 
   CONFIG.LANGUAGES.push(...LANGUAGES_DATA);
+
+  // Boot
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => WizardManager.init());
+  } else {
+    WizardManager.init();
+  }
 })();

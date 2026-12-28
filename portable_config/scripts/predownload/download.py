@@ -1,12 +1,17 @@
 """Save the original video served by Kai's local torrent engine."""
 import http.client
 import json
+import os
 import re
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit
+
+VIDEO_TYPES = ("mkv", "mp4", "m4v", "avi", "webm", "mov", "ts", "m2ts", "mpg", "mpeg", "wmv", "flv", "ogv")
+FOLDER = Path.home() / "Videos" / "Stremio Kai"
 
 
 class DownloadError(Exception):
@@ -32,7 +37,7 @@ def torrent(url):
 def video_name(name):
     name = re.sub(r'[\x00-\x1f<>:"/\\|?*\u202a-\u202e\u2066-\u2069]', "_", name)
     stem, _, extension = name.rpartition(".")
-    if extension.lower() not in {"mkv", "mp4", "m4v", "avi", "webm", "mov", "ts", "m2ts", "mpg", "mpeg", "wmv", "flv", "ogv"}:
+    if extension.lower() not in VIDEO_TYPES:
         raise DownloadError("O arquivo selecionado não é um vídeo compatível.")
     return stem.strip(" .")[:110] or "Vídeo", extension.lower()
 
@@ -111,7 +116,36 @@ def download(client, url, folder, progress):
     return "Pronto! Salvo em Vídeos / Stremio Kai."
 
 
+def browse():
+    """Keep file selection and playback outside the web page, even offline."""
+    FOLDER.mkdir(parents=True, exist_ok=True)
+    picker = """
+        Add-Type -AssemblyName System.Windows.Forms
+        $pick = New-Object System.Windows.Forms.OpenFileDialog
+        $pick.Title = 'Assistir offline - Stremio Kai'
+        $pick.InitialDirectory = $env:KAI_VIDEOS
+        $pick.Filter = $env:KAI_FILTER
+        $pick.RestoreDirectory = $true
+        if ($pick.ShowDialog() -eq 'OK') { [Console]::Write($pick.FileName) }
+    """
+    result = subprocess.run(
+        ["powershell.exe", "-NoProfile", "-STA", "-Command",
+         "[Console]::OutputEncoding = [Text.Encoding]::UTF8; " + picker],
+        env={**os.environ, "KAI_VIDEOS": str(FOLDER),
+             "KAI_FILTER": "Videos|" + ";".join("*." + ext for ext in VIDEO_TYPES)},
+        stdout=subprocess.PIPE, encoding="utf-8-sig", check=True,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    selected = Path(result.stdout)
+    if selected.is_file() and selected.suffix.lower()[1:] in VIDEO_TYPES:
+        mpv = Path(__file__).resolve().parents[2] / "mpv" / "mpv.exe"
+        subprocess.Popen([str(mpv), "--no-config", "--", str(selected)])
+
+
 def main():
+    if sys.argv[1:] == ["--browse"]:
+        browse()
+        return 0
     status = Path(sys.argv[1])
     last_update = 0
 
@@ -128,7 +162,9 @@ def main():
     client = http.client.HTTPConnection("127.0.0.1", 11470, timeout=120)
     try:
         url = sys.argv[2]
-        message = download(client, url, Path.home() / "Videos" / "Stremio Kai", progress)
+        message = download(client, url, FOLDER, progress)
+        sys.stdout.buffer.write(message.encode("utf-8"))
+        return 0
     except DownloadError as error:
         message = str(error)
     except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
@@ -136,7 +172,8 @@ def main():
     finally:
         client.close()
     sys.stdout.buffer.write(message.encode("utf-8"))
+    return 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
