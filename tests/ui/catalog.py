@@ -112,6 +112,8 @@ def scenario(page, scripts, shell, case):
     if case == "calendar":
         page.evaluate("finishCatalog(fixtureTitles)")
         page.wait_for_function("HeroPlugin.State.initializationComplete")
+        board = page.locator(".board-content-nPWv1")
+        initial = board.evaluate("el => el.childNodes.length")
         page.evaluate("location.hash = '#/calendar'")
         page.locator(WATCH).wait_for(state="detached")
         # A busy shell can keep changing the DOM while cards are loading.
@@ -127,6 +129,7 @@ def scenario(page, scripts, shell, case):
         assert page.locator(WATCH).is_visible(), "hero starved by continuing board updates"
         page.evaluate("clearInterval(loading)")
         assert page.locator(WATCH).count() == 1 and page.evaluate("calls") == ["movies"]
+        assert board.evaluate("el => el.childNodes.length") == initial, "nodes left by remount"
         return
     if case == "revisit":
         page.evaluate("location.hash = '#/search'")

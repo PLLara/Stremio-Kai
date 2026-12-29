@@ -75,7 +75,7 @@ window.HeroPlugin = window.HeroPlugin || {};
       </div>
       <div class="hero-banner-loader" role="status" hidden><span></span><progress></progress></div>
     </section>
-  `;
+  `.trim(); // Keep all inserted nodes inside the section removed on navigation.
 
   function renderLogo(heading, title, name) {
     heading.title = decode(title.originalTitle) || name;
