@@ -2,6 +2,16 @@
 
 Fork para Windows do [Stremio Kai de allecsc](https://github.com/allecsc/Stremio-Kai), baseado na distribuição portátil 4.8.0. Inclui uma tela inicial com navegação fixa, destaque de filmes e séries e a fileira **Continuar assistindo** logo abaixo. Sem histórico, o Kai mostra os catálogos disponíveis.
 
+## DESGRAÇAFLIX
+
+Este repositório também guarda o **DESGRAÇAFLIX**, um app próprio para Windows e Android escrito em Rust, com página em [desgraçaflix.com](https://xn--desgraaflix-r9a.com/). Ele é independente do Stremio Kai Cinema descrito abaixo.
+
+- [`native/`](native/README.md): código do app, testes e instruções para compilar
+- [`brand/`](brand/README.md): marca, mascotes e sons
+- `site/`: página de lançamento, sem os instaladores
+
+Cada versão publicada tem uma tag, como `desgracaflix-0.9.2`. O código do app usa a licença GPLv3, e os componentes de terceiros conservam as próprias licenças.
+
 ## Instalar em uma pasta separada
 
 1. Baixe o [pacote portátil original 4.8.0](https://github.com/allecsc/Stremio-Kai/releases/download/v4.8.0/Stremio-Kai_v4.8.0.7z). Mantenha o arquivo compactado.
