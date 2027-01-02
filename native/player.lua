@@ -19,6 +19,23 @@ for _, name in ipairs({"pause", "volume", "mute", "paused-for-cache"}) do
     mp.observe_property(name, "native", status)
 end
 mp.register_event("playback-restart", status)
+-- Velocidade e trechos guardados, para a faixa cinza da barra.
+local function network()
+    local cache = mp.get_property_native("demuxer-cache-state") or {}
+    local ranges = {}
+    for i, r in ipairs(cache["seekable-ranges"] or {}) do
+        ranges[i] = {r.start, r["end"]}
+    end
+    event("network", utils.format_json({
+        far = mp.get_property_native("demuxer-via-network"),
+        rate = mp.get_property_number("cache-speed", 0),
+        ahead = mp.get_property_number("demuxer-cache-duration", 0),
+        idle = cache.idle or false,
+        ranges = #ranges > 0 and ranges or nil
+    }))
+end
+mp.add_periodic_timer(1, network)
+mp.register_event("playback-restart", network)
 mp.add_hook("on_unload", 20, status)
 mp.register_event("end-file", function(e)
     if e.reason ~= "eof" then return end

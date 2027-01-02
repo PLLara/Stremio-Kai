@@ -141,6 +141,10 @@ pub fn message(a: &[&str]) -> bool {
                 })
                 .collect(),
         ));
+    } else if action == "network" {
+        post(Event::Network(
+            serde_json::from_str(text(2)).unwrap_or_default(),
+        ));
     } else if action == "status" {
         let number = |i: usize| {
             text(i)

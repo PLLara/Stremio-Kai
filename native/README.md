@@ -32,6 +32,7 @@ O app é uma locadora de VHS amaldiçoada: o menu é uma estante de fitas, os fi
 - Use **Espaço** para pausar, **←** e **→** para voltar ou avançar, **↑** e **↓** para ajustar o volume e **M** para silenciar. Clique na linha do tempo para ir a outro ponto do vídeo.
 - **A**, **J** e **O** abrem ao lado do filme as faixas de áudio, as legendas e os ajustes do vídeo: velocidade, atraso, tamanho, imagem e timer para dormir. **F** ou **F11** alterna a tela cheia. Mova o ponteiro até a borda inferior para exibir os controles.
 - **I** solta o filme no player suspenso, uma janelinha por cima de tudo. Arraste para mover, use as bordas para mudar o tamanho e dê dois cliques para voltar.
+- A faixa cinza na linha do tempo mostra o que já está carregado: pular para dentro dela não espera a rede. Ao lado do tempo aparecem a velocidade, os pares do torrent e quanto há guardado à frente. Um arquivo do computador aparece todo em cinza e sem velocidade.
 - No fim de um episódio o próximo começa em oito segundos, com a fonte mais parecida. **N** e **B** trocam de episódio na hora. **Enter** pula a abertura quando o vídeo tem capítulos.
 - Durante a reprodução de um torrent ou de um link direto, **Baixar** ou **Ctrl+D** inicia o pré-download. Use o mesmo controle para pausar e retomar. Voltar ao catálogo permite continuar baixando. Mantenha o aplicativo aberto.
 - O player usa o MPV da própria instalação, o script `player.lua` e um canal local privado. Não exige configurar um player externo.

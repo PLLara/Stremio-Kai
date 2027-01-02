@@ -30,6 +30,7 @@ Lista completa do que um bom app de filmes tem e este não tinha. Os itens marca
 - [x] Velocidade
 - [x] Capítulos na barra e botão para pular abertura, resumo e créditos
 - [x] Hora em que o filme termina
+- [x] Velocidade da conexão, pares do torrent e faixa cinza com o que já carregou, no Windows e no Linux
 - [x] Timer para dormir
 - [x] Volume até 150%
 - [x] Salvar imagem, quadro a quadro e informações do vídeo

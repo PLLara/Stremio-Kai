@@ -11,9 +11,12 @@ use std::{
     time::{Duration, Instant},
 };
 #[cfg(not(target_os = "android"))]
+use crate::rede::Swarm;
+#[cfg(not(target_os = "android"))]
 use std::{
     io::{BufRead, BufReader},
     process::{Child, Command, Stdio},
+    sync::Mutex,
 };
 #[cfg(any(test, target_os = "android"))]
 mod ranges;
@@ -82,6 +85,13 @@ fn runtime(root: &Path) -> Command {
 pub struct Engine {
     child: Child,
     dir: PathBuf,
+    swarm: Arc<Mutex<Swarm>>,
+}
+#[cfg(not(target_os = "android"))]
+impl Engine {
+    pub fn swarm(&self) -> Swarm {
+        self.swarm.lock().map(|s| s.clone()).unwrap_or_default()
+    }
 }
 #[cfg(not(target_os = "android"))]
 impl Drop for Engine {
@@ -301,7 +311,11 @@ pub fn resolve_cancellable(
                     .stderr(Stdio::null())
                     .spawn()
                     .map_err(|_| "Motor de torrent ausente. Confira a instalação.")?;
-                let mut process = Engine { child, dir };
+                let mut process = Engine {
+                    child,
+                    dir,
+                    swarm: Arc::default(),
+                };
                 writeln!(
                     process.child.stdin.as_mut().unwrap(),
                     "{}",
@@ -319,6 +333,17 @@ pub fn resolve_cancellable(
                         break reply;
                     }
                 };
+                // O motor segue contando como vai a conexão até ser encerrado.
+                let swarm = process.swarm.clone();
+                std::thread::spawn(move || {
+                    for line in input.lines().map_while(std::result::Result::ok) {
+                        if let (Ok(now), Ok(mut kept)) =
+                            (serde_json::from_str::<Swarm>(&line), swarm.lock())
+                        {
+                            *kept = now;
+                        }
+                    }
+                });
                 (process, reply)
             };
             if !reply.base.starts_with("http://127.0.0.1:") {

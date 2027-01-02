@@ -46,6 +46,8 @@ mod mascote;
 #[cfg(target_os = "android")]
 mod nativo;
 mod quadros;
+#[cfg(mesa)]
+mod rede;
 mod media;
 #[cfg_attr(not(win), allow(dead_code))]
 mod perf;
@@ -168,6 +170,8 @@ enum Event {
     Addon(usize, Result<Descriptor>),
     Resolved(usize, Result<Vec<Video>>),
     Playback(Status),
+    #[cfg(mesa)]
+    Network(rede::Cache),
     Control(String, f32),
     /// O vídeo chegou ao fim. Falso quando o fluxo caiu no meio.
     Finished(bool),
@@ -254,6 +258,8 @@ impl Event {
             Event::Addon(..) => "Addon",
             Event::Resolved(..) => "Resolved",
             Event::Playback(..) => "Playback",
+            #[cfg(mesa)]
+            Event::Network(..) => "Network",
             Event::Control(..) => "Control",
             Event::Finished(..) => "Finished",
             Event::Ended(..) => "Ended",
@@ -331,6 +337,9 @@ struct State {
     /// O que a pessoa acabou de escolher na barra, até o player confirmar.
     chosen_volume: Option<(f32, Instant)>,
     chosen_place: Option<(f32, Instant)>,
+    /// Trechos carregados que a barra já mostra.
+    #[cfg_attr(not(mesa), allow(dead_code))]
+    loaded: Vec<(f32, f32)>,
     prefs: Prefs,
     /// O vídeo está na janelinha e o catálogo voltou a ser a tela principal.
     floating: bool,
@@ -1317,6 +1326,10 @@ impl State {
         self.app.set_skip_label("".into());
         self.app.set_ends_at("".into());
         self.app.set_seconds(0.);
+        self.app.set_net_speed("".into());
+        self.app.set_net_reserve("".into());
+        self.app.set_loaded(ModelRc::default());
+        self.loaded.clear();
         self.app.set_side(0);
         let most = if self.prefs.boost { 150. } else { 100. };
         self.chosen_volume = None;
@@ -2917,6 +2930,21 @@ impl State {
                     (p.finished, p.dropped) = (yes, !yes);
                 }
             }
+            #[cfg(mesa)]
+            Event::Network(cache) => {
+                let Some(p) = self.player.as_ref() else {
+                    return;
+                };
+                let swarm = p.video.engine.as_ref().map(|e| e.swarm());
+                let now = rede::report(&cache, swarm.as_ref(), self.app.get_seconds().into());
+                self.app.set_net_speed(now.speed.into());
+                self.app.set_net_reserve(now.reserve.into());
+                if self.loaded != now.loaded {
+                    let spans = now.loaded.iter().map(|&(from, to)| ui::Span { from, to });
+                    self.app.set_loaded(ModelRc::new(VecModel::from_iter(spans)));
+                    self.loaded = now.loaded;
+                }
+            }
             Event::Playback(s) => {
                 let Some(p) = self.player.as_mut() else {
                     return;
@@ -3726,6 +3754,7 @@ fn start() -> std::result::Result<(), Box<dyn std::error::Error>> {
         job_progress: 0,
         chosen_volume: None,
         chosen_place: None,
+        loaded: vec![],
         prefs,
         floating: false,
         film: 0,

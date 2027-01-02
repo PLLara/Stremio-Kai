@@ -34,17 +34,31 @@ lines.once("line", input => {
                        (index==null || index===f.index)).sort((a,b)=>b.length-a.length);
         if (!videos.length) process.exit(4);
         const app = engine.app(), key=crypto.randomBytes(20).toString("hex");
+        let playing=videos[0];
         const server=http.createServer((req,res)=>{
             const video=videos.find(v=>req.url==="/"+key+"/"+v.index);
             if(!video || req.headers.origin || !["GET","HEAD"].includes(req.method)) {
                 res.writeHead(404).end();return;
             }
+            playing=video;
             req.url="/"+hash+"/"+video.index;
             app(req,res);
         });
         server.listen(0,"127.0.0.1",()=>{
             clearTimeout(timeout);
             output({base:"http://127.0.0.1:"+server.address().port+"/"+key,files:videos});
+            // Velocidade, pares e trechos prontos do vídeo aberto, de 0 a 1.
+            setInterval(()=>{
+                const {offset,length}=files[playing.index], size=active.torrent.pieceLength, have=[];
+                const last=Math.floor((offset+length-1)/size);
+                for(let i=Math.floor(offset/size);i<=last;i++) {
+                    if(!active.bitfield.get(i)) continue;
+                    const from=Math.max(0,(i*size-offset)/length), to=Math.min(1,((i+1)*size-offset)/length);
+                    const before=have[have.length-1];
+                    if(before && from-before[1]<1e-9) before[1]=to; else have.push([from,to]);
+                }
+                output({speed:active.swarm.downloadSpeed(),peers:active.swarm.wires.length,have:have.slice(0,400)});
+            },1000);
         });
     });
 });

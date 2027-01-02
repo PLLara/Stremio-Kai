@@ -40,6 +40,8 @@ export global Sound { callback play(string); }
 export struct Card { title: string, caption: string, cover: image, loaded: bool, progress: float, saved: bool, seen: bool }
 export struct Release {original:int, title:string, summary:string, extra:string, badge:string, torrent:bool, thumb:image, pictured:bool, lang:string, size:string, codec:string, seeds:string, origin:string, provider:string, seen:bool, watched:float}
 // Linha da gaveta do player. Tipo 0 escolhe, 1 tem menos e mais, 2 faz uma ação.
+// Um trecho do vídeo, de 0 a 1.
+export struct Span {from:float, to:float}
 export struct SideRow {head:string, label:string, value:string, kind:int, picked:bool}
 export struct FilterOption {id:int, label:string, count:int, state:int, icon:int}
 export struct FilterGroup {title:string, icon:int, picked:string, options:[FilterOption]}
@@ -531,6 +533,8 @@ component Meter inherits Rectangle {
     in property <float> value;
     in property <string> label;
     in property <[float]> ticks;
+    // O que já está carregado, em cinza por baixo do amarelo.
+    in property <[Span]> spans;
     // Passo das setas do teclado.
     in property <float> step: 0.05;
     // Onde o cursor está, de 0 a 1. Fora da barra, -1.
@@ -546,6 +550,7 @@ component Meter inherits Rectangle {
     private property <float> fraction: min(1,max(0,hit.mouse-x / self.width));
     private property <float> point: hit.pressed ? fraction : value;
     Rectangle {height:hit.has-hover ? 8px : 5px;border-radius:self.height / 2;background:#ffffff2e;
+        for s in root.spans: Rectangle {x:parent.width * s.from;width:max(2px,parent.width * (s.to - s.from));border-radius:self.height / 2;background:#8d8a82;}
         Rectangle {x:0px;width:parent.width * root.point;border-radius:self.height / 2;background:Skin.yellow;}
         for t in root.ticks: Rectangle {x:parent.width * t - 1px;width:2px;background:#050506;}
     }
@@ -843,6 +848,10 @@ export component App inherits Window {
     in property <bool> has-next;
     in property <string> skip-label;
     in property <string> ends-at;
+    // Conexão: velocidade e pares, quanto há guardado à frente e os trechos carregados.
+    in property <string> net-speed;
+    in property <string> net-reserve;
+    in property <[Span]> loaded;
     // Gaveta do player: 0 fechada, 1 áudio, 2 legendas, 3 ajustes do vídeo.
     in property <int> side;
     in property <[SideRow]> side-rows;
@@ -1611,9 +1620,10 @@ export component App inherits Window {
         if root.controls-visible && !root.external:bay := Rectangle {
             x:0;y:parent.height - 94px;height:94px;background:Skin.pit;
             Rectangle {y:0;height:1px;background:#3a352c;}
-            line := Meter {x:24px;y:4px;width:parent.width - 48px;value:root.progress;label:"Posição do vídeo";ticks:root.chapters;step:root.seconds > 0 ? 10 / root.seconds : 0.01;
+            line := Meter {x:24px;y:4px;width:parent.width - 48px;value:root.progress;label:"Posição do vídeo";ticks:root.chapters;spans:root.loaded;step:root.seconds > 0 ? 10 / root.seconds : 0.01;
                 moved(f)=>{root.control("seek",f);}}
             private property <bool> roomy:root.width > 860px;
+            private property <bool> wired:root.net-speed != "" && root.width > (root.skip-label != "" || (root.cinema && root.can-download) ? 1240px : 1030px);
             HorizontalLayout {
                 x:16px;y:34px;height:50px;spacing:6px;alignment:start;
                 Button {height:48px;quiet:true;icon-only:true;label:"Voltar";glyph:@image-url("../assets/rewind.svg");
@@ -1627,8 +1637,15 @@ export component App inherits Window {
                     font-size:14.5px;font-weight:700;color:line.aim >= 0 && root.seconds > 0 ? Skin.yellow : Skin.bone;vertical-alignment:center;}
                 if root.skip-label != "" && bay.roomy: Button {height:48px;label:root.skip-label;glyph:@image-url("../assets/skip.svg");tapped=>{root.control("skip",0);}}
                 if root.cinema && root.can-download && root.width > 1000px:Button {height:48px;icon-only:root.width <= 1200px;glyph:@image-url("../assets/download.svg");label:root.offline-label;available:root.download-enabled;tapped=>{root.control("download",0);}}
-                if root.buffering && bay.roomy: Text {height:48px;vertical-alignment:center;color:Skin.yellow;font-family:Skin.tag;font-size:17px;font-weight:700;text:"Carregando…";}
-                if !root.buffering && root.ends-at != "" && root.width > 1060px && root.skip-label == "": Text {height:48px;vertical-alignment:center;color:Skin.dust;font-size:14px;text:"Termina às " + root.ends-at;}
+                if bay.wired: VerticalLayout {height:48px;width:172px;padding-top:5px;padding-bottom:5px;
+                    HorizontalLayout {spacing:6px;
+                        Image {width:14px;source:@image-url("../assets/download.svg");colorize:Skin.teal;image-fit:contain;}
+                        Text {text:root.net-speed;color:Skin.bone;font-size:14px;font-weight:700;vertical-alignment:center;overflow:elide;horizontal-stretch:1;}
+                    }
+                    Text {text:root.buffering ? "Carregando…" : root.net-reserve;color:root.buffering ? Skin.yellow : Skin.dust;font-size:13px;vertical-alignment:center;overflow:elide;}
+                }
+                if root.buffering && bay.roomy && !bay.wired: Text {height:48px;vertical-alignment:center;color:Skin.yellow;font-family:Skin.tag;font-size:17px;font-weight:700;text:"Carregando…";}
+                if !root.buffering && root.ends-at != "" && root.width > (!bay.wired ? 1060px : root.cinema && root.can-download ? 1440px : 1220px) && root.skip-label == "": Text {height:48px;vertical-alignment:center;color:Skin.dust;font-size:14px;text:"Termina às " + root.ends-at;}
             }
             HorizontalLayout {
                 x:parent.width - self.width - 16px;y:34px;height:50px;spacing:3px;alignment:end;
